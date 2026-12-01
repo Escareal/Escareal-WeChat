@@ -1,0 +1,14 @@
+Escareal WeChat 1.0.0
+
+This binary is distributed under GPLv3. Corresponding source code and build
+instructions must be provided to recipients of the binary.
+
+Local source archive (tag v1.0.0):
+- SOURCE-1.0.0-final.zip
+- SHA-256: 0bd0042072310b977e79c4acb4c220d738eba27b4b739933de08a5efa6d2d9f2
+
+Before public distribution, publish the source archive next to the APK or
+provide a written offer valid for at least three years.
+
+Do not publish JKS files, passwords, tokens, private WeChat data or local
+machine configuration.

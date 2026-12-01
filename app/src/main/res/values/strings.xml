@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Escareal WeChat</string>
+    <string name="app_description">私人微信外观与本地设置</string>
+    <string name="res_inject_success">Resources injection success</string>
+</resources>

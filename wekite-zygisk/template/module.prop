@@ -1,0 +1,5 @@
+id=${moduleId}
+name=${moduleName}
+version=${versionName}
+versionCode=${versionCode}
+description=Escareal WeChat 私人模块，微信外观与本地功能设置，可按 Android 用户管理注入目标。

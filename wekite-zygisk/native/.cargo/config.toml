@@ -1,0 +1,16 @@
+[target.aarch64-linux-android]
+ar = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar"
+linker = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android28-clang.cmd"
+
+[target.armv7-linux-androideabi]
+ar = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar"
+linker = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi28-clang.cmd"
+
+[env]
+CC_aarch64_linux_android = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android28-clang.cmd"
+CXX_aarch64_linux_android = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android28-clang++.cmd"
+AR_aarch64_linux_android = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar"
+
+CC_armv7-linux-androideabi = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi28-clang.cmd"
+CXX_armv7-linux-androideabi = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi28-clang++.cmd"
+AR_armv7-linux-androideabi = "D:/WeKite-Build-Sandbox/ndk/android-ndk-r30-beta1/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar"
