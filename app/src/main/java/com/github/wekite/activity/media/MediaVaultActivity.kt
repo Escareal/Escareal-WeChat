@@ -26,14 +26,15 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,12 +42,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.github.wekite.features.api.media.MediaVaultStore
+import com.github.wekite.activity.settings.SettingsHeaderShape
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
+import com.github.wekite.ui.content.liquid.LiquidSettingsScene
+import com.github.wekite.ui.content.liquid.settingsGlassSurface
 import com.github.wekite.ui.utils.theme.ModuleTheme
+import com.github.wekite.ui.utils.theme.ThemeSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,21 +75,30 @@ class MediaVaultActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         setContent {
-            ModuleTheme {
-                if (unlocked) {
-                    VaultScreen(onLock = { unlocked = false }, onAuthExpired = {
-                        authenticationMessage = "验证已过期，请重新解锁后重试。"
-                        unlocked = false
-                    })
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("媒体空间已锁定", style = MaterialTheme.typography.headlineSmall)
-                        Text(authenticationMessage ?: "验证本机身份后可访问媒体文件。")
-                        Button(onClick = ::authenticate, enabled = !authenticationInProgress) {
-                            Text("解锁媒体空间")
+            val dark = ThemeSettings.themeMode.resolve()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            ModuleTheme(darkTheme = dark) {
+                LiquidSettingsScene {
+                    if (unlocked) {
+                        VaultScreen(onLock = { unlocked = false }, onAuthExpired = {
+                            authenticationMessage = "验证已过期，请重新解锁后重试。"
+                            unlocked = false
+                        })
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text("媒体空间已锁定", style = MaterialTheme.typography.headlineSmall)
+                            Text(authenticationMessage ?: "验证本机身份后可访问媒体文件。")
+                            Button(onClick = ::authenticate, enabled = !authenticationInProgress) {
+                                Text("解锁媒体空间")
+                            }
                         }
                     }
                 }
@@ -260,8 +277,10 @@ private fun VaultScreen(onLock: () -> Unit, onAuthExpired: () -> Unit) {
         }
     }
 
-    Scaffold(topBar = {
+    Scaffold(containerColor = Color.Transparent, topBar = {
         TopAppBar(
+            modifier = Modifier.settingsGlassSurface(shape = SettingsHeaderShape),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             title = { Text("加密媒体空间") },
             actions = { TextButton(enabled = !busy, onClick = onLock) { Text("锁定") } },
         )
@@ -272,7 +291,7 @@ private fun VaultScreen(onLock: () -> Unit, onAuthExpired: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassCard {
                     Column(Modifier.padding(16.dp)) {
                         Text("本地 AES-GCM 加密", style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -325,7 +344,7 @@ private fun VaultScreen(onLock: () -> Unit, onAuthExpired: () -> Unit) {
             }
 
             items(items, key = { it.id }) { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassCard {
                     Column(Modifier.padding(14.dp)) {
                         Text(item.displayName, style = MaterialTheme.typography.bodyLarge)
                         Text(

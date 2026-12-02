@@ -122,7 +122,6 @@ import kotlinx.serialization.json.put
 import java.io.File
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ColorPicker
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -351,7 +350,11 @@ fun SettingsPager(
                             onClick = { openModuleActivity(context) },
                         )
                     }
-                    PrefArrow(title = "版本", summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = MaterialSymbols.Outlined.Label)
+                    PrefArrow(
+                        title = "版本",
+                        summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.COMMIT_HASH}",
+                        icon = MaterialSymbols.Outlined.Label,
+                    )
                     PrefArrow(title = "构建提交时间", summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true), icon = MaterialSymbols.Outlined.Build_circle)
                     PrefArrow(
                         title = "开放源代码许可",
@@ -680,8 +683,8 @@ private fun AvatarPlaceholder() {
 @Composable
 private fun GlassBlurPreference() {
     SwitchPreference(
-        title = "设置界面玻璃模糊",
-        summary = "关闭可降低设置页图形开销。省电模式自动关闭。",
+        title = "实时玻璃效果",
+        summary = "启用背景模糊和边缘折射。省电模式将简化玻璃效果。",
         checked = ThemeSettings.glassBlur,
         onCheckedChange = ThemeSettings::updateGlassBlur,
     )
@@ -1185,7 +1188,7 @@ fun LicenseScreen(onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryRow(library: Library, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    LiquidGlassCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                 Text(

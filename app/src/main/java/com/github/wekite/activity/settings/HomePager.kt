@@ -8,21 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -32,6 +29,9 @@ import androidx.core.net.toUri
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Check_circle
 import com.github.wekite.BuildConfig
+import com.github.wekite.R
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.FeaturesProvider
 import com.github.wekite.features.core.SwitchFeature
@@ -41,15 +41,11 @@ import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.android.Intent
 import com.github.wekite.utils.formatEpoch
-import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 
 // ---------------------------------------------------------------------------
@@ -147,7 +143,6 @@ private fun StatusRow(
     onOpenEnabledFeatures: () -> Unit,
     onOpenFeatures: () -> Unit,
 ) {
-    val isDark = ThemeSettings.themeMode.resolve()
     val context = LocalContext.current
     Row(
         modifier = Modifier
@@ -156,48 +151,26 @@ private fun StatusRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: activation status. No detection — seeing this screen means the module is active.
-        Card(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            colors = CardDefaults.defaultColors(
-                color = when {
-                    MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.secondaryContainer
-                    isDark -> Color(0xFF1A3825)
-                    else -> Color(0xFFDFFAE4)
-                }
-            ),
-            showIndication = true,
-            pressFeedbackType = PressFeedbackType.Tilt,
+        LiquidGlassCard(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             onClick = { openLsposedManager(context) },
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(38.dp, 45.dp),
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    Icon(
-                        modifier = Modifier.size(170.dp),
-                        imageVector = MaterialSymbols.Outlined.Check_circle,
-                        tint = if (MiuixTheme.isDynamicColor) {
-                            MiuixTheme.colorScheme.primary.copy(alpha = 0.8f)
-                        } else {
-                            Color(0xFF36D167)
-                        },
-                        contentDescription = null,
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.escareal_glass_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                )
+                Column {
+                    Text(
+                        text = if (HostInfo.isModule) "模块进程" else "模块已加载",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
-                    Text(text = if (HostInfo.isModule) "模块进程" else "模块已加载", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(2.dp))
-                    Text(text = BuildConfig.VERSION_NAME, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("版本 ${BuildConfig.VERSION_NAME}", fontSize = 13.sp)
                 }
             }
         }
@@ -228,14 +201,8 @@ private fun StatusRow(
 
 @Composable
 private fun CountCard(modifier: Modifier, label: String, value: String, onClick: () -> Unit) {
-    Card(
-        modifier = modifier,
-        insideMargin = PaddingValues(16.dp),
-        showIndication = true,
-        pressFeedbackType = PressFeedbackType.Tilt,
-        onClick = onClick
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+    LiquidGlassCard(modifier = modifier, onClick = onClick) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.Start) {
             Text(
                 text = label,
                 fontWeight = FontWeight.Medium,
@@ -254,7 +221,7 @@ private fun CountCard(modifier: Modifier, label: String, value: String, onClick:
 
 @Composable
 private fun SystemInfoCard() {
-    Card {
+    LiquidGlassCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -27,7 +27,7 @@ import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.FeaturesProvider
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.preferences.WePrefs
-import top.yukonga.miuix.kmp.basic.Card
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -159,7 +159,7 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
             }
         } else {
             item {
-                Card(
+                LiquidGlassCard(
                     modifier = Modifier
                         .padding(top = 12.dp)
                         .fillMaxWidth()

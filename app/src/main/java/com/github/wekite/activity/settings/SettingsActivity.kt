@@ -8,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.Keep
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,6 +33,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -80,22 +81,21 @@ import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.utils.theme.ThemeSettings
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.github.wekite.ui.content.FloatingBottomBar
 import com.github.wekite.ui.content.FloatingBottomBarDefaults
 import com.github.wekite.ui.content.FloatingBottomBarItem
 import com.github.wekite.ui.content.MiuixStackNavigator
-import com.github.wekite.ui.content.miuixAppBarBlur
-import com.github.wekite.ui.content.miuixAppBarColor
-import com.github.wekite.ui.content.rememberMiuixBlurBackdrop
+import com.github.wekite.ui.content.liquid.LiquidSettingsScene
+import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
+import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
+import com.github.wekite.ui.content.liquid.settingsGlassSurface
+import androidx.core.view.WindowCompat
 import com.github.wekite.ui.utils.theme.ModuleTheme
 import com.github.wekite.utils.WeLogger
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -105,7 +105,6 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -127,7 +126,14 @@ class SettingsActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalComponentActivity provides this
             ) {
-                ModuleTheme {
+                val dark = ThemeSettings.themeMode.resolve()
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                ModuleTheme(darkTheme = dark) {
                     SettingsRoot(onFinish = { finish() }, showUpdates = intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false))
                 }
             }
@@ -174,28 +180,30 @@ private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
     val scope = rememberCoroutineScope()
 
     MiuixStackNavigator(stack = stack, onExitRoot = onFinish) { screen, push, pop ->
-        when (screen) {
-            SettingsNavTarget.Main -> MainPagerScreen(
-                pagerState = pagerState,
-                onOpenCategory = { push(SettingsNavTarget.Category(it)) },
-                onOpenLicense = { push(SettingsNavTarget.License) },
-                onOpenSection = { push(SettingsNavTarget.Section(it)) },
-            )
+        LiquidSettingsScene {
+            when (screen) {
+                SettingsNavTarget.Main -> MainPagerScreen(
+                    pagerState = pagerState,
+                    onOpenCategory = { push(SettingsNavTarget.Category(it)) },
+                    onOpenLicense = { push(SettingsNavTarget.License) },
+                    onOpenSection = { push(SettingsNavTarget.Section(it)) },
+                )
 
-            is SettingsNavTarget.Category -> CategoryDetailScreen(
-                categoryName = screen.name,
-                onBack = pop,
-            )
+                is SettingsNavTarget.Category -> CategoryDetailScreen(
+                    categoryName = screen.name,
+                    onBack = pop,
+                )
 
-            is SettingsNavTarget.Section -> SettingsPager(
-                section = screen.section,
-                onBack = pop,
-                onOpenLicense = { push(SettingsNavTarget.License) },
-            )
+                is SettingsNavTarget.Section -> SettingsPager(
+                    section = screen.section,
+                    onBack = pop,
+                    onOpenLicense = { push(SettingsNavTarget.License) },
+                )
 
-            SettingsNavTarget.License -> LicenseScreen(
-                onBack = pop,
-            )
+                SettingsNavTarget.License -> LicenseScreen(
+                    onBack = pop,
+                )
+            }
         }
     }
 
@@ -217,19 +225,19 @@ private fun MainPagerScreen(
 ) {
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
-    val backdrop = rememberLayerBackdrop()
-    val useBlur = settingsBlurEnabled()
+    val contentBackdrop = rememberLayerBackdrop()
+    val sceneBackdrop = LocalSettingsGlassBackdrop.current
+    val backdrop = if (sceneBackdrop != null) rememberCombinedBackdrop(sceneBackdrop, contentBackdrop) else contentBackdrop
+    val useBlur = sceneBackdrop != null
     val barBottomPadding = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (useBlur) Modifier.layerBackdrop(backdrop) else Modifier),
+                .then(if (useBlur) Modifier.layerBackdrop(contentBackdrop) else Modifier),
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -272,6 +280,7 @@ private fun MainPagerScreen(
             isBlurEnabled = useBlur,
             // 与微信首页悬浮导航栏(ReplaceNavigationBar)宽度一致: 全宽-左右16dp
             fullWidth = true,
+            darkTheme = ThemeSettings.themeMode.resolve(),
             colors = FloatingBottomBarDefaults.colors(
                 containerColor = MiuixTheme.colorScheme.surfaceContainer,
                 indicatorColor = MiuixTheme.colorScheme.primary,
@@ -324,14 +333,10 @@ private val TAB_ITEMS = listOf(
     NavItem("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
 )
 
-@Composable
-private fun settingsBlurEnabled(): Boolean {
-    val powerManager = LocalComponentActivity.current.getSystemService(android.os.PowerManager::class.java)
-    return android.os.Build.VERSION.SDK_INT >= 31 && ThemeSettings.glassBlur && powerManager?.isPowerSaveMode != true
-}
-
 /** Bottom padding so scrollable content clears the floating bar. */
 val CONTENT_BOTTOM_INSET = 88.dp
+
+internal val SettingsHeaderShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
 
 // ---------------------------------------------------------------------------
 //  Shared scaffold: miuix Scaffold + collapsing TopAppBar + scrollable column
@@ -344,18 +349,17 @@ fun MiuixListScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
-    // Match KernelSU / InstallerX's miuix app bar blur path: textureBlur uses a fixed pixel
-    // radius, avoiding the oversized dp->px blur that made section titles smear into blocks.
-    val barBackdrop = rememberMiuixBlurBackdrop(enabled = settingsBlurEnabled())
-    val scheme = MiuixTheme.colorScheme
-    val backdrop = remember(scheme.primary) {
-        Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.08f), Color.Transparent))
-    }
+    val scene = LocalSettingsGlassBackdrop.current
+    val scrollingLayer = if (scene != null) rememberLayerBackdrop() else null
+    val headerBackdrop = if (scrollingLayer != null && scene != null) {
+        rememberCombinedBackdrop(scene, scrollingLayer)
+    } else scene
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                modifier = Modifier.miuixAppBarBlur(barBackdrop),
-                color = barBackdrop.miuixAppBarColor(),
+                modifier = Modifier.settingsGlassSurface(shape = SettingsHeaderShape, backdrop = headerBackdrop),
+                color = Color.Transparent,
                 title = title,
                 scrollBehavior = scrollBehavior,
                 navigationIcon = { navigationIcon?.invoke() },
@@ -366,13 +370,11 @@ fun MiuixListScaffold(
         LazyColumn(
             modifier = Modifier
                 .fillMaxHeight()
-                .then(barBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
-                .background(scheme.background)
-                .background(backdrop)
+                .then(scrollingLayer?.let { Modifier.layerBackdrop(it) } ?: Modifier)
                 .scrollEndHaptic()
                 .overScrollVertical()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
             contentPadding = innerPadding,
             overscrollEffect = null,
             content = content,
@@ -386,25 +388,13 @@ fun MiuixListScaffold(
 //  one continuous card (round top on the first row, round bottom on the last).
 // ---------------------------------------------------------------------------
 
-/**
- * Squircle background matching [Card]'s look but applied per-row, so a long feature list can be
- * emitted as individual `item {}`s (virtualized) instead of one giant `item { Card { forEach } }`
- * that composes every row at once. [index]/[count] pick which corners are rounded.
- */
+/** Keeps long lists lazy, with a lightweight glass surface on each virtualized row. */
 @Composable
 fun Modifier.groupedCardItem(index: Int, count: Int): Modifier {
-    val r = CardDefaults.CornerRadius
-    val z = 0.dp
-    val top = index == 0
-    val bottom = index == count - 1
+    val top = if (index == 0) 26.dp else 0.dp
+    val bottom = if (index == count - 1) 26.dp else 0.dp
     return fillMaxWidth()
-        .squircleSurface(
-            color = MiuixTheme.colorScheme.surfaceContainer,
-            topStart = if (top) r else z,
-            topEnd = if (top) r else z,
-            bottomEnd = if (bottom) r else z,
-            bottomStart = if (bottom) r else z,
-        )
+        .settingsGlassSurface(RoundedCornerShape(top, top, bottom, bottom), useLens = false)
 }
 
 // ---------------------------------------------------------------------------
@@ -478,8 +468,3 @@ fun FeatureRow(
         )
     }
 }
-
-
-
-
-

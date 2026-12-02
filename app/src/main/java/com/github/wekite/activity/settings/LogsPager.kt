@@ -60,9 +60,6 @@ import com.composables.icons.materialsymbols.outlined.Share
 import com.composables.icons.materialsymbols.outlined.Vertical_align_bottom
 import com.composables.icons.materialsymbols.outlined.Vertical_align_top
 import com.github.wekite.activity.TransparentActivity
-import com.github.wekite.ui.content.miuixAppBarBlur
-import com.github.wekite.ui.content.miuixAppBarColor
-import com.github.wekite.ui.content.rememberMiuixBlurBackdrop
 import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.android.showToastSuspend
@@ -72,7 +69,7 @@ import com.github.wekite.utils.formatEpoch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -87,7 +84,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
+import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
+import com.github.wekite.ui.content.liquid.settingsGlassSurface
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.menu.WindowIconDropdownMenu
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -294,13 +295,18 @@ fun LogsPager() {
     var isRefreshing by remember { mutableStateOf(false) }
 
     val scrollBehavior = MiuixScrollBehavior()
-    val barBackdrop = rememberMiuixBlurBackdrop()
+    val scene = LocalSettingsGlassBackdrop.current
+    val barBackdrop = if (scene != null) rememberLayerBackdrop() else null
+    val headerBackdrop = if (barBackdrop != null && scene != null) {
+        rememberCombinedBackdrop(scene, barBackdrop)
+    } else scene
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                modifier = Modifier.miuixAppBarBlur(barBackdrop),
-                color = barBackdrop.miuixAppBarColor(),
+                modifier = Modifier.settingsGlassSurface(shape = SettingsHeaderShape, backdrop = headerBackdrop),
+                color = Color.Transparent,
                 title = "日志",
                 scrollBehavior = scrollBehavior,
                 actions = {
@@ -379,7 +385,7 @@ fun LogsPager() {
                 bottomContent = {
                     Column(
                         modifier = Modifier
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = 16.dp)
                             .padding(bottom = 8.dp),
                     ) {
                         TabRow(
@@ -491,7 +497,7 @@ private fun LogTabContent(
                 .then(barBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
                 .scrollEndHaptic()
                 .overScrollVertical()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
             contentPadding = innerPadding,
             overscrollEffect = null,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -549,7 +555,7 @@ private fun FileSelector(
     val labels = remember(files) {
         files.map { "${it.name}  ·  ${formatBytesSize(runCatching { it.fileSize() }.getOrDefault(0))}" }
     }
-    Card(modifier = modifier.fillMaxWidth()) {
+    LiquidGlassCard(modifier = modifier.fillMaxWidth()) {
         WindowDropdownPreference(
             title = "选择日志文件",
             summary = files.getOrNull(selectedIndex)?.let {
@@ -579,7 +585,7 @@ private fun RunLogCard(entry: RunLogEntry) {
         label = "chevron",
     )
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 entry.level?.let { level ->
@@ -657,7 +663,7 @@ private fun RunLogCard(entry: RunLogEntry) {
 
 @Composable
 private fun CrashSectionCard(section: CrashSection) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             if (section.title.isNotEmpty()) {
                 Text(
