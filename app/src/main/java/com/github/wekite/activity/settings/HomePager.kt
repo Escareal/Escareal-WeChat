@@ -195,7 +195,7 @@ private fun StatusRow(
                         .fillMaxSize()
                         .padding(16.dp)
                 ) {
-                    Text(text = if (HostInfo.isModule) "独立应用" else "模块已加载", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = if (HostInfo.isModule) "模块进程" else "模块已加载", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(2.dp))
                     Text(text = BuildConfig.VERSION_NAME, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }

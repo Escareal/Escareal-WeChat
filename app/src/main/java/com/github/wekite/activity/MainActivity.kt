@@ -1,7 +1,5 @@
 package com.github.wekite.activity
 
-import android.content.ComponentName
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -50,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Open_in_new
-import com.composables.icons.materialsymbols.outlined.Settings
 import com.composables.icons.materialsymbols.outlinedfilled.Check_circle
 import com.composables.icons.materialsymbols.outlinedfilled.Info
 import com.composables.icons.materialsymbols.outlinedfilled.More_vert
@@ -70,8 +66,6 @@ import com.github.wekite.ui.content.IconButton
 import com.github.wekite.ui.content.TextButton
 import com.github.wekite.ui.utils.theme.ModuleAppTheme
 import com.github.wekite.utils.android.androidUserId
-import com.github.wekite.utils.android.getEnabled
-import com.github.wekite.utils.android.setEnabled
 import com.github.wekite.utils.android.showToast
 import com.github.wekite.utils.formatEpoch
 import com.github.wekite.utils.hook_status.HookStatus
@@ -81,20 +75,16 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
 
-    private var isLaunchingWeChat = false
-
-    override fun onStop() {
-        super.onStop()
-        if (isLaunchingWeChat) {
-            isLaunchingWeChat = false
-            finishAndRemoveTask()
-        }
-    }
-
     private val selectFileLauncher = registerBshSnapshotDecompileLaunchers()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The injected settings page crosses into this package via
+        // startActivityForResult. Android supplies the calling package.
+        if (callingPackage != PackageNames.WECHAT) {
+            finish()
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_SHOW_MEDIA, false)) {
             startActivity(android.content.Intent(this, MediaVaultActivity::class.java))
             finish()
@@ -134,7 +124,6 @@ class MainActivity : ComponentActivity() {
         var showAboutDialog by remember { mutableStateOf(false) }
         var showConfirmDeleteModuleDataDialog by remember { mutableStateOf(false) }
         var showNoRootDialog by remember { mutableStateOf(false) }
-        var showModifyHostPkgNameDialog by remember { mutableStateOf(false) }
         var shortcutError by remember { mutableStateOf<String?>(null) }
         var targetScan by remember {
             mutableStateOf(WeChatTargets.ScanResult(false, 0, emptyList()))
@@ -240,15 +229,6 @@ class MainActivity : ComponentActivity() {
             }.start()
         }
 
-        var isLauncherIconEnabled by remember {
-            mutableStateOf(
-                ComponentName(
-                    this,
-                    "com.github.wekite.activity.MainActivityAlias"
-                ).getEnabled(this)
-            )
-        }
-
         @Composable
         fun rememberActivationState(): ActivationState {
             val xposedService by HookStatus.xposedService.collectAsState()
@@ -302,13 +282,6 @@ class MainActivity : ComponentActivity() {
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("设置宿主包名") },
-                                onClick = {
-                                    showMenu = false
-                                    showModifyHostPkgNameDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
                                 text = { Text("清除模块数据") },
                                 onClick = {
                                     showMenu = false
@@ -320,19 +293,6 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     showMenu = false
                                     resultLauncher.launch("*/*")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (isLauncherIconEnabled) "隐藏桌面图标" else "显示桌面图标") },
-                                onClick = {
-                                    showMenu = false
-                                    val componentName = ComponentName(
-                                        this@MainActivity,
-                                        "com.github.wekite.activity.MainActivityAlias"
-                                    )
-                                    val newState = !isLauncherIconEnabled
-                                    componentName.setEnabled(this@MainActivity, newState)
-                                    isLauncherIconEnabled = newState
                                 }
                             )
                             DropdownMenuItem(
@@ -426,7 +386,7 @@ class MainActivity : ComponentActivity() {
                                 "am start --user $userId -n $hostPkg/${PackageNames.WECHAT}.ui.LauncherUI"
                             ).submit { result ->
                                 if (result.isSuccess) {
-                                    finishAndRemoveTask()
+                                    finish()
                                 } else {
                                     shortcutError = (result.out + result.err)
                                         .joinToString("\n")
@@ -590,90 +550,6 @@ class MainActivity : ComponentActivity() {
                         rootCheckMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         deployMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
-                }
-
-                ElevatedCard(
-                    onClick = {
-                        val hostPkg =
-                            prefs.getString("host_pkg_name", PackageNames.WECHAT)!!
-                        try {
-                            startActivity(com.github.wekite.utils.android.Intent {
-                                setClassName(hostPkg, "${PackageNames.WECHAT}.ui.LauncherUI")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                putExtra(BuildConfig.TAG, "1")
-                            })
-                            isLaunchingWeChat = true
-                        } catch (e: Exception) {
-                            shortcutError = e.message
-                                ?: "无法打开微信 (包名: $hostPkg)"
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Outlined.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "打开模块设置",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "打开微信内的模块设置",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                if (showModifyHostPkgNameDialog) {
-                    var pkgName by remember {
-                        mutableStateOf(
-                            prefs.getString(
-                                "host_pkg_name",
-                                PackageNames.WECHAT
-                            )!!
-                        )
-                    }
-
-                    AlertDialog(
-                        onDismissRequest = { showModifyHostPkgNameDialog = false },
-                        title = { Text("设置宿主包名") },
-                        text = {
-                            DefaultColumn {
-                                Text("本选项控制模块应用首页三个快捷方式打开的目标微信包名, 适用于通过修改包名而非多用户实现多微信共存的用户")
-
-                                TextField(
-                                    label = { Text("宿主包名 (默认为 com.tencent.mm)") },
-                                    value = pkgName,
-                                    onValueChange = { pkgName = it }
-                                )
-                            }
-
-                        },
-                        dismissButton = {
-                            TextButton(onClick = {
-                                showModifyHostPkgNameDialog = false
-                            }) { Text("取消") }
-                        },
-                        confirmButton = {
-                            Button(onClick = {
-                                showModifyHostPkgNameDialog = false
-                                prefs.edit {
-                                    putString("host_pkg_name", pkgName)
-                                }
-                            }) { Text("确定") }
-                        })
                 }
 
                 pendingRootAction?.let { action ->

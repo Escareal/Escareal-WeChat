@@ -13,7 +13,7 @@ import java.io.File
 object UpdateInstaller {
 
     fun install(context: Context, apk: File) {
-        require(context.packageName == BuildConfig.APPLICATION_ID) { "只能在独立应用中安装更新" }
+        require(context.packageName == BuildConfig.APPLICATION_ID) { "更新安装由 Escareal 模块进程处理" }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {

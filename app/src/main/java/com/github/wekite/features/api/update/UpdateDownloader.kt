@@ -46,7 +46,7 @@ class UpdateDownloader(private val context: Context) {
     ): File = withContext(Dispatchers.IO) {
         if (cancelled) throw CancellationException("更新下载已取消")
         val manifest = info.manifest
-        require(context.packageName == BuildConfig.APPLICATION_ID) { "只能在独立应用下载更新" }
+        require(context.packageName == BuildConfig.APPLICATION_ID) { "更新下载由 Escareal 模块进程处理" }
         require(manifest.versionCode > BuildConfig.VERSION_CODE) { "不能下载相同或更旧的版本" }
         require(Build.SUPPORTED_ABIS.contains("arm64-v8a")) { "当前设备不支持 ARM64 更新包" }
         val dir = File(context.filesDir, "updates").apply { mkdirs() }

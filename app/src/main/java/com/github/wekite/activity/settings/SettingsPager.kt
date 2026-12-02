@@ -225,16 +225,10 @@ fun SettingsPager(
                         summary = "本地 AES-GCM 加密；仅处理主动导入的文件",
                         icon = MaterialSymbols.Outlined.Block,
                         onClick = {
-                            val destination = if (context.packageName == BuildConfig.APPLICATION_ID) {
-                                Intent(context, MediaVaultActivity::class.java)
+                            if (context.packageName == BuildConfig.APPLICATION_ID) {
+                                context.startActivity(Intent(context, MediaVaultActivity::class.java))
                             } else {
-                                Intent().setClassName(BuildConfig.APPLICATION_ID, MainActivity::class.java.name)
-                                    .putExtra(EXTRA_SHOW_MEDIA, true)
-                            }
-                            try {
-                                context.startActivity(destination)
-                            } catch (_: android.content.ActivityNotFoundException) {
-                                showToast(context, "当前系统用户下未找到 Escareal WeChat 应用。")
+                                openModuleActivity(context, EXTRA_SHOW_MEDIA)
                             }
                         },
                     )
@@ -349,6 +343,14 @@ fun SettingsPager(
             item {
                 MiuixSmallTitle(text = "关于", modifier = Modifier.padding(top = 12.dp))
                 LiquidGlassCard {
+                    if (context.packageName != BuildConfig.APPLICATION_ID) {
+                        PrefArrow(
+                            title = "模块管理",
+                            summary = "查看注入状态与管理本模块组件",
+                            icon = MaterialSymbols.Outlined.Build_circle,
+                            onClick = { openModuleActivity(context) },
+                        )
+                    }
                     PrefArrow(title = "版本", summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = MaterialSymbols.Outlined.Label)
                     PrefArrow(title = "构建提交时间", summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true), icon = MaterialSymbols.Outlined.Build_circle)
                     PrefArrow(
@@ -379,20 +381,25 @@ private sealed interface UpdateUiState {
     data class Error(val message: String) : UpdateUiState
 }
 
+@Suppress("DEPRECATION")
+private fun openModuleActivity(context: ComponentActivity, destination: String? = null) {
+    val intent = Intent().setClassName(BuildConfig.APPLICATION_ID, MainActivity::class.java.name)
+    destination?.let { intent.putExtra(it, true) }
+    try {
+        // A result request makes the caller identity available to MainActivity.
+        context.startActivityForResult(intent, 0x4553)
+    } catch (_: android.content.ActivityNotFoundException) {
+        showToast(context, "当前系统用户下未安装 Escareal WeChat。")
+    }
+}
+
 @Composable
 private fun UpdateSection(context: ComponentActivity) {
     if (context.packageName != BuildConfig.APPLICATION_ID) {
         BasicComponent(
-            title = "在独立应用检查更新",
-            summary = "更新请求和安装授权由 Escareal WeChat 应用处理。",
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent().setClassName(
-                        BuildConfig.APPLICATION_ID,
-                        "com.github.wekite.activity.MainActivity",
-                    ).putExtra(EXTRA_SHOW_UPDATES, true))
-                }
-            },
+            title = "检查更新",
+            summary = "更新下载和安装验证由 Escareal WeChat 模块处理。",
+            onClick = { openModuleActivity(context, EXTRA_SHOW_UPDATES) },
         )
         return
     }

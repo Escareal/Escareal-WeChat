@@ -155,7 +155,7 @@ object ActivityProxy {
 
         /**
          * 这些模块 Activity 不借宿主的 stub，直接在模块自己的进程里启动：
-         *  - MainActivity 本来就是从桌面启动的；
+         *  - MainActivity 需要运行在模块进程中，由微信内设置页显式打开；
          *  - PipVoipActivity 需要清单里的 `supportsPictureInPicture`。system_server 校验的是
          *    被启动组件在清单里的 flag（见 `ActivityRecord.supportsPictureInPicture()`），
          *    而宿主没有任何 Activity 声明过它，借壳就永远进不了画中画。也正因为如此，
