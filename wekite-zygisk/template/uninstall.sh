@@ -1,36 +1,42 @@
 #!/system/bin/sh
 
-# Keep upgrades persistent, but a real module uninstall must not leave an
-# allow-list that silently re-enables injection on a later fresh installation.
-STATE_DIR=/data/adb/escareal_wechat
-[ ! -L "$STATE_DIR" ] || exit 1
-rm -f "$STATE_DIR/injection-targets.tsv" "$STATE_DIR/webui-private.log" "$STATE_DIR/webui-private.log.1"
-rm -rf "$STATE_DIR/.injection-targets.lock"
-rmdir "$STATE_DIR" 2>/dev/null || true
+# This private module directory contains only Escareal state and backups.
+rm -rf -- /data/adb/escareal_wechat || exit 1
 
-# Remove only this module's copies. Never recurse into a WeChat root and never
-# touch Download/escareal_wechat, which may contain a user-created backup.
-remove_module_path() {
-  module_path=$1
-  case "$module_path" in
-    /data/user/*/com.tencent.mm/*|/data/user_de/*/com.tencent.mm/*|/data/media/*/Android/data/com.tencent.mm/*) ;;
-    *) return 1 ;;
-  esac
-  [ -L "$module_path" ] && rm -f -- "$module_path"
-  [ -d "$module_path" ] || return 0
-  rm -rf -- "$module_path"
-}
+# Work relative to the physical directory and reject symlink redirects
+# anywhere above it. The entries passed here are fixed module-owned names.
+remove_entries() (
+  directory=$1
+  shift
+  [ -d "$directory" ] || exit 0
+  CDPATH= cd -P "$directory" || exit 1
+  [ "$(pwd -P)" = "$directory" ] || exit 1
+  rm -rf -- "$@"
+)
 
+failed=0
 for user_root in /data/user/[0-9]* /data/user_de/[0-9]*; do
+  user_id=${user_root##*/}
+  case "$user_id" in ''|*[!0-9]*) continue ;; esac
   package_root=$user_root/com.tencent.mm
-  [ -d "$package_root" ] || continue
-  remove_module_path "$package_root/files/escareal_wechat"
-  remove_module_path "$package_root/cache/escareal_wechat"
+  # Android commonly aliases /data/user/0 to /data/data.
+  if [ "$user_root" = /data/user/0 ] && [ -L "$user_root" ]; then
+    package_root=/data/data/com.tencent.mm
+  fi
+  remove_entries "$package_root/files" escareal_wechat wekite_skip_rewarded_js || failed=1
+  remove_entries "$package_root/cache" escareal_wechat escareal-voice-playback || failed=1
+  remove_entries "$package_root/shared_prefs" \
+    escareal_group_keyword_history.xml escareal_group_keyword_history.xml.bak \
+    escareal_voice_playback.xml escareal_voice_playback.xml.bak || failed=1
 done
 
 for media_user in /data/media/[0-9]*; do
+  user_id=${media_user##*/}
+  case "$user_id" in ''|*[!0-9]*) continue ;; esac
   package_root=$media_user/Android/data/com.tencent.mm
-  [ -d "$package_root" ] || continue
-  remove_module_path "$package_root/files/escareal_wechat"
-  remove_module_path "$package_root/cache/escareal_wechat"
+  remove_entries "$package_root/files" escareal_wechat || failed=1
+  remove_entries "$package_root/cache" escareal_wechat || failed=1
 done
+
+# Keep public exports and every unrelated app or module directory.
+exit "$failed"

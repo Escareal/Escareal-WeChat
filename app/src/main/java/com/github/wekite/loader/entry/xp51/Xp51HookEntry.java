@@ -2,6 +2,8 @@ package com.github.wekite.loader.entry.xp51;
 
 import androidx.annotation.Keep;
 
+import java.io.File;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
@@ -43,6 +45,7 @@ public class Xp51HookEntry implements IXposedHookLoadPackage, IXposedHookZygoteI
             if (startupParam == null) {
                 throw new IllegalStateException("handleLoadPackage: sInitZygoteStartupParam is null");
             }
+            if (modulePath == null || !new File(modulePath).isFile()) return;
             ModuleLoader.init(
                     lpparam.appInfo.dataDir,
                     lpparam.classLoader,

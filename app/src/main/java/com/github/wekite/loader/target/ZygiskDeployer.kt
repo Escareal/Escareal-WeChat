@@ -174,16 +174,21 @@ object ZygiskDeployer {
         echo "OK cleanup complete"
     """.trimIndent().replace("~", "\$")
 
-    fun uninstallScript(): String = """
-        MOD="$MODULE_DIR"
-        MODUP="$MODULE_UPDATE_DIR"
-        BK="$BACKUP_DIR/backup-~(date +%s)"
-        mkdir -p "$STATE_DIR"
-        if [ -d "~MOD" ]; then rm -rf "~BK"; cp -a "~MOD" "~BK" || exit 11; fi
-        rm -rf "~MODUP"
-        rm -rf "~MOD"
-        echo "OK removed module; backup kept at ~BK"
-    """.trimIndent().replace("~", "\$")
+    fun uninstallScript(context: Context): String {
+        val cleanup = context.assets.open("zygisk-module/uninstall.sh")
+            .bufferedReader().use { it.readText() }
+        val markForRemoval = """
+            for slot in "$MODULE_DIR" "$MODULE_UPDATE_DIR"; do
+              [ ! -L "~slot" ] || { echo "E:MODULE_IS_SYMLINK"; exit 10; }
+              [ -d "~slot" ] || continue
+              [ ! -L "~slot/module.prop" ] && grep -qx 'id=escareal_wechat' "~slot/module.prop" ||
+                { echo "E:BAD_MODULE_PROP"; exit 13; }
+              [ ! -L "~slot/disable" ] && [ ! -L "~slot/remove" ] || exit 10
+              touch "~slot/disable" "~slot/remove" || exit 11
+            done
+        """.trimIndent().replace("~", "\$")
+        return "$markForRemoval\n(\n$cleanup\n) || exit 12\necho 'OK Escareal state cleared; reboot to complete module removal'"
+    }
 
     fun statusScript(): String = """
         MOD="$MODULE_DIR"

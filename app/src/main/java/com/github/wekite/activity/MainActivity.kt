@@ -683,7 +683,7 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Text(
                                 when (action) {
-                                    "卸载" -> "将使用 Root 备份并删除 /data/adb/modules/escareal_wechat 与 modules_update 中的本模块目录，不清理用户导出文件。"
+                                    "卸载" -> "将停用本项目的 Root 注入并清理 Escareal 配置和缓存。重启后由 Root 管理器移除本项目，公开导出的文件保留。"
                                     "禁用" -> "将使用 Root 写入 /data/adb/modules/escareal_wechat/disable，重启微信后不再注入。"
                                     "清理残留" -> "仅清理本项目 modules_update/escareal_wechat 暂存目录；若主模块目录缺少有效 module.prop 也会删除，不触碰其他模块或微信数据。"
                                     else -> "将使用 Root 删除 /data/adb/modules/escareal_wechat/disable，重启微信后按目标白名单恢复注入。"
@@ -695,7 +695,11 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = {
                                 pendingRootAction = null
                                 val script = when (action) {
-                                    "卸载" -> ZygiskDeployer.uninstallScript()
+                                    "卸载" -> runCatching { ZygiskDeployer.uninstallScript(this@MainActivity) }
+                                        .getOrElse {
+                                            deployMessage = "无法读取 Escareal 卸载脚本。"
+                                            return@Button
+                                        }
                                     "禁用" -> ZygiskDeployer.disableScript()
                                     "清理残留" -> ZygiskDeployer.cleanupPartialScript()
                                     else -> ZygiskDeployer.enableScript()

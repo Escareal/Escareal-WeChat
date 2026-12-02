@@ -5,9 +5,12 @@
 use crate::protocol::*;
 use crate::{loge, logw};
 use libc::c_int;
-use std::fs;
+use std::{fs, path::Path, process::Command};
 
 const TARGETS_PATH: &str = "/data/adb/escareal_wechat/injection-targets.tsv";
+const MODULE_DIR: &str = "/data/adb/modules/escareal_wechat";
+const PACKAGES_LIST: &str = "/data/system/packages.list";
+const SETTINGS_PACKAGE: &str = "dev.escareal.wechat";
 const APP_USER_RANGE: i32 = 100_000;
 
 // ── Allow-list ────────────────────────────────────────────────────────────────
@@ -51,6 +54,24 @@ fn is_enabled_target_in(content: &str, uid: i32, process_name: &str) -> bool {
     false
 }
 
+// None means the system registry was unavailable or could not be trusted.
+fn settings_apk_present(packages: &str) -> Option<bool> {
+    let mut registry_ready = false;
+    for line in packages.lines() {
+        let mut fields = line.split_whitespace();
+        match fields.next() {
+            Some(SETTINGS_PACKAGE) => {
+                return fields.next()?.parse::<u32>().ok().map(|_| true);
+            }
+            Some("com.android.settings") => {
+                registry_ready = fields.next().and_then(|id| id.parse::<u32>().ok()).is_some();
+            }
+            _ => {}
+        }
+    }
+    registry_ready.then_some(false)
+}
+
 struct RequestHeader {
     request_type: u8,
     uid: i32,
@@ -77,22 +98,57 @@ pub fn handle(sock: c_int) {
             return;
         }
     };
-    let enabled = is_enabled_target(header.uid, &header.process_name);
-    if header.request_type == COMPANION_REQUEST_ENABLED {
-        let status = if enabled {
-            COMPANION_ENABLED
-        } else {
-            COMPANION_DISABLED
-        };
-        if write_u8_to_fd(sock, status).is_err() {
-            logw!("Zygisk: companion: failed to return target status");
-        }
+    if header.request_type != COMPANION_REQUEST_ENABLED {
+        return;
+    }
+    let module_dir = Path::new(MODULE_DIR);
+    let active = module_dir.is_dir()
+        && module_dir.join("disable").try_exists().is_ok_and(|exists| !exists)
+        && module_dir.join("remove").try_exists().is_ok_and(|exists| !exists);
+    let target = active && is_enabled_target(header.uid, &header.process_name);
+    let installed = if target {
+        fs::read_to_string(PACKAGES_LIST)
+            .ok()
+            .and_then(|packages| settings_apk_present(&packages))
+    } else {
+        None
+    };
+    let status = if installed == Some(true) {
+        COMPANION_ENABLED
+    } else {
+        COMPANION_DISABLED
+    };
+    if write_u8_to_fd(sock, status).is_err() {
+        logw!("Zygisk: companion: failed to return target status");
+    }
+    // Reply before invoking cleanup. The fixed script rechecks after bootstrap
+    // and independently confirms absence before changing any files.
+    if installed == Some(false) {
+        let _ = Command::new("/system/bin/sh")
+            .arg(module_dir.join("service.sh"))
+            .arg("--check-now")
+            .status();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_enabled_target_in;
+    use super::{is_enabled_target_in, settings_apk_present};
+
+    #[test]
+    fn settings_apk_requires_exact_package() {
+        let rows = "com.android.settings 1000 0\ndev.escareal.wechat.preview 12345 0\n";
+        assert_eq!(settings_apk_present(rows), Some(false));
+        let installed = format!("{rows}dev.escareal.wechat 12346 0\n");
+        assert_eq!(settings_apk_present(&installed), Some(true));
+    }
+
+    #[test]
+    fn unready_registry_does_not_confirm_uninstall() {
+        assert_eq!(settings_apk_present(""), None);
+        assert_eq!(settings_apk_present("com.android.settings invalid\n"), None);
+        assert_eq!(settings_apk_present("dev.escareal.wechat invalid\n"), None);
+    }
 
     #[test]
     fn empty_allow_list_is_disabled() {
