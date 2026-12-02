@@ -1,0 +1,23 @@
+package com.github.wekite
+
+import com.github.wekite.features.items.chat.GroupKeywordRules
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class GroupKeywordRulesTest {
+    @Test
+    fun matchModesRespectSenderHeaderAndRoom() {
+        val rules = GroupKeywordRules.parse(setOf(
+            "first@chatroom\t完全\tMeeting",
+            "second@chatroom\t包含\t会议",
+            "not-a-group\t包含\t会议",
+        ))
+        assertEquals(2, rules.size)
+        assertTrue(GroupKeywordRules.matches(rules.getValue("first@chatroom"), "member:\nmeeting"))
+        assertFalse(GroupKeywordRules.matches(rules.getValue("first@chatroom"), "member:\nmeeting today"))
+        assertTrue(GroupKeywordRules.matches(rules.getValue("second@chatroom"), "今天有会议"))
+        assertFalse(GroupKeywordRules.matches(rules.getValue("second@chatroom"), "会议:\n其他内容"))
+    }
+}

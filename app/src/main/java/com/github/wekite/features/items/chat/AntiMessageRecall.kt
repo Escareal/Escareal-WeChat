@@ -3,7 +3,6 @@ package com.github.wekite.features.items.chat
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -13,8 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.github.wekite.features.api.core.WeDatabaseApi
 import com.github.wekite.features.api.core.WeMessageApi
 import com.github.wekite.features.api.core.WeXmlParserApi
@@ -38,10 +35,13 @@ import com.github.wekite.utils.formatEpoch
 object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener {
 
     private const val TAG = "AntiMessageRecall"
+    private const val DEFAULT_TIME_FORMAT = "yyyy/MM/dd HH:mm:ss"
+    private val NOTICE_PLACEHOLDER = Regex("""\$(sender|sendTime|recallTime|content)\b""")
+    private val recentRecalls = linkedSetOf<Pair<String, Long>>()
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
     private var pattern by prefOption("recall_pattern", $$"「$sender」尝试撤回上一条消息 (已阻止)")
-    private var timeFormat by prefOption("recall_time_format", "yyyy/MM/dd HH:mm:ss")
+    private var timeFormat by prefOption("recall_time_format", DEFAULT_TIME_FORMAT)
 
     private val NAME_REGEX = Regex("([\"「])(.*?)([」\"])")
 
@@ -56,59 +56,65 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
     private const val TYPE_KEY = $$".sysmsg.$type"
 
     override fun onParse(param: HookParam, result: MutableMap<String, Any?>) {
-        val args = param.args
-        val xmlContent = args[0] as? String ?: ""
-        val rootTag = args[1] as? String ?: ""
+        val xmlContent = param.args[0] as? String ?: return
+        val rootTag = param.args[1] as? String ?: return
+        if (rootTag != "sysmsg" || !xmlContent.contains("revokemsg") || result[TYPE_KEY] != "revokemsg") return
 
-        if (rootTag != "sysmsg" || !xmlContent.contains("revokemsg")) {
-            return
-        }
+        val serverId = (result[".sysmsg.revokemsg.newmsgid"] as? String)?.toLongOrNull()
+            ?.takeIf { it != 0L } ?: return
+        val session = (result[".sysmsg.revokemsg.session"] as? String)?.takeIf { it.isNotBlank() } ?: return
+        val recall = session to serverId
 
-        if (result[TYPE_KEY] == "revokemsg") {
-            val cursor = WeDatabaseApi.rawQuery(
-                "SELECT type,content,talker,createTime,lvbuffer,msgId,msgSvrId,isSend FROM message WHERE msgSvrId = ?",
-                arrayOf(result[".sysmsg.revokemsg.newmsgid"] as? String? ?: return),
-                coreMessageRead = true
-            )
+        try {
+            WeDatabaseApi.rawQuery(
+                "SELECT type,content,talker,createTime,lvbuffer,msgId,msgSvrId,isSend FROM message " +
+                    "WHERE msgSvrId = ? AND talker = ? LIMIT 1",
+                arrayOf(serverId.toString(), session),
+                coreMessageRead = true,
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return
+                val msgId = cursor.getLong(cursor.getColumnIndexOrThrow("msgId"))
+                val msgInfo = MessageInfo(WeMessageApi.convertMsgInfoInstanceFromCursor(cursor))
+                if (msgInfo.isSelfSender && !recallOutgoing) return
 
-            cursor.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val msgId = cursor.getLong(cursor.getColumnIndexOrThrow("msgId"))
-                    val msgInfo = MessageInfo(WeMessageApi.convertMsgInfoInstanceFromCursor(cursor))
-                    val talker = msgInfo.talker
-                    val createTime = msgInfo.createTime
-
-                    if (msgInfo.isSelfSender && !recallOutgoing) {
-                        WeLogger.i(TAG, "sender is self and not recall outgoing, skipping")
-                        return
+                val senderName = (result[".sysmsg.revokemsg.replacemsg"] as? String)
+                    ?.let { NAME_REGEX.find(it)?.groupValues?.getOrNull(2) }
+                    ?: if (msgInfo.isSelfSender) "自己" else "对方"
+                val createTime = msgInfo.createTime
+                val displayTimeFormat = timeFormat.takeIf(::isValidTimeFormat) ?: DEFAULT_TIME_FORMAT
+                val interceptNotice = NOTICE_PLACEHOLDER.replace(pattern) { match ->
+                    when (match.groupValues[1]) {
+                        "sender" -> senderName
+                        "sendTime" -> formatEpoch(createTime, displayTimeFormat)
+                        "recallTime" -> formatEpoch(System.currentTimeMillis(), displayTimeFormat)
+                        "content" -> msgInfo.humanReadableRepr
+                        else -> match.value
                     }
-
-                    result[TYPE_KEY] = null
-
-                    val replaceMsg = result[".sysmsg.revokemsg.replacemsg"] as? String?
-                        ?: return
-                    val match = NAME_REGEX.find(replaceMsg)
-                    val senderName = match?.groupValues?.get(2) ?: if (recallOutgoing) "自己" else return
-
-                    val interceptNotice = pattern
-                        .replace($$"$sender", senderName)
-                        .replace($$"$sendTime", formatEpoch(createTime, timeFormat))
-                        .replace($$"$recallTime", formatEpoch(System.currentTimeMillis(), timeFormat))
-                        .replace($$"$content", msgInfo.humanReadableRepr)
-
-                    WeMessageApi.createSimpleMsgInfoAndInsert(
-                        MessageType.SYSTEM.code,
-                        talker,
-                        interceptNotice,
-                        createTime + 1,
-                        afterMsgId = msgId
-                    )
-
-                    WeLogger.i(TAG, "blocked message revoke")
                 }
+                val firstNotice = synchronized(recentRecalls) {
+                    recentRecalls.add(recall).also {
+                        if (recentRecalls.size > 256) recentRecalls.remove(recentRecalls.first())
+                    }
+                }
+                if (firstNotice) {
+                    try {
+                        WeMessageApi.createSimpleMsgInfoAndInsert(
+                            MessageType.SYSTEM.code, session, interceptNotice, createTime + 1, afterMsgId = msgId,
+                        )
+                    } catch (error: Exception) {
+                        synchronized(recentRecalls) { recentRecalls.remove(recall) }
+                        throw error
+                    }
+                }
+                result[TYPE_KEY] = null
             }
+        } catch (_: Exception) {
+            WeLogger.w(TAG, "Unable to preserve a recalled message")
         }
     }
+
+    private fun isValidTimeFormat(value: String): Boolean =
+        value.isNotBlank() && runCatching { formatEpoch(0L, value) }.isSuccess
 
     override fun onClick(context: ComponentActivity) {
         showComposeDialog(context) {
@@ -133,13 +139,15 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                             label = { Text("提示格式") },
                             supportingText = { Text($$"可使用占位符 $sender, $sendTime, $recallTime, $content") },
                             value = patternInput,
-                            onValueChange = { patternInput = it },
+                            onValueChange = { patternInput = it.take(512) },
                             modifier = Modifier.fillMaxWidth()
                         )
 
                         TextField(
                             value = timeFormatInput,
-                            onValueChange = { timeFormatInput = it },
+                            onValueChange = { timeFormatInput = it.take(80) },
+                            isError = !isValidTimeFormat(timeFormatInput),
+                            supportingText = { if (!isValidTimeFormat(timeFormatInput)) Text("请输入有效的时间格式") },
                             label = { Text("时间格式") },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -148,6 +156,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                 dismissButton = { TextButton(onDismiss) { Text("取消") } },
                 confirmButton = {
                     Button({
+                        if (!isValidTimeFormat(timeFormatInput)) return@Button
                         recallOutgoing = recallOutgoingInput
                         pattern = patternInput
                         timeFormat = timeFormatInput

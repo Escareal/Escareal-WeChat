@@ -6,7 +6,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -41,10 +40,14 @@ import com.github.wekite.ui.content.TextButton
 import com.github.wekite.ui.utils.showComposeDialog
 import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.WeLogger
+import com.github.wekite.preferences.WePrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -63,6 +66,7 @@ object VoiceSpeedPlayback : SwitchFeature(), WeChatMessageContextMenuApi.IMenuIt
 
     private const val TAG = "VoiceSpeedPlayback"
     private const val MENU_ID = 0x45535650
+    private val decoding = AtomicBoolean(false)
 
     private val emptyIcon: ImageVector by lazy {
         ImageVector.Builder("voice-speed", 24.dp, 24.dp, 24f, 24f).build()
@@ -90,6 +94,7 @@ object VoiceSpeedPlayback : SwitchFeature(), WeChatMessageContextMenuApi.IMenuIt
                 multiSelect = WeChatMessageContextMenuApi.MultiSelectSupport.Unsupported,
                 onClick = { _, context, msg ->
                     val activity = context.activity
+                    if (!decoding.compareAndSet(false, true)) return@MenuItem
                     thread(name = "voice-speed-decode") {
                         val path = runCatching {
                             WeMessageApi.cacheVoiceForPlayback(msg.serverId)
@@ -97,7 +102,10 @@ object VoiceSpeedPlayback : SwitchFeature(), WeChatMessageContextMenuApi.IMenuIt
                             WeLogger.e(TAG, "voice decode failed", it)
                         }.getOrNull()
                         activity.runOnUiThread {
-                            if (path == null) {
+                            decoding.set(false)
+                            if (activity.isDestroyed || activity.isFinishing || !isEnabled) {
+                                path?.let { File(it).delete() }
+                            } else if (path == null) {
                                 Toast.makeText(activity, "语音解码失败", Toast.LENGTH_SHORT).show()
                             } else {
                                 showComposeDialog(activity) {
@@ -128,114 +136,136 @@ private fun VoicePlayerDialog(
     val scope = rememberCoroutineScope()
     var currentPath by remember { mutableStateOf(initialPath) }
     var currentCreateTime by remember { mutableLongStateOf(initialCreateTime) }
-    val player = remember(currentPath) {
-        MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build(),
-            )
-            setDataSource(currentPath)
-            prepare()
-            start()
-        }
+    val player = remember(currentPath) { MediaPlayer() }
+    var playing by remember(player) { mutableStateOf(false) }
+    var ready by remember(player) { mutableStateOf(false) }
+    var failed by remember(player) { mutableStateOf(false) }
+    var speed by remember {
+        mutableFloatStateOf(WePrefs.getFloatOrDef("voice_playback_speed", 1f).let {
+            if (it in 0.5f..2f) it else 1f
+        })
     }
-    var playing by remember { mutableStateOf(true) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var duration by remember { mutableIntStateOf(player.duration.coerceAtLeast(0)) }
-    var position by remember { mutableIntStateOf(0) }
-    var pausedByFocus by remember { mutableStateOf(false) }
+    var duration by remember(player) { mutableIntStateOf(0) }
+    var position by remember(player) { mutableIntStateOf(0) }
+    var pausedByFocus by remember(player) { mutableStateOf(false) }
 
     val audioManager = context.getSystemService<AudioManager>()
-    val focusRequest = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                .setOnAudioFocusChangeListener { change ->
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_LOSS,
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                            if (player.isPlaying) {
-                                pausedByFocus = true
-                                player.pause()
-                                playing = false
-                            }
-                        }
+    val attributes = remember {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
 
-                        AudioManager.AUDIOFOCUS_GAIN -> {
-                            if (pausedByFocus) {
-                                pausedByFocus = false
-                                player.start()
-                                playing = true
-                            }
+    fun startPlayback(): Boolean = runCatching {
+        player.playbackParams = PlaybackParams().setSpeed(speed)
+        player.start()
+        true
+    }.onFailure { WeLogger.w("VoiceSpeedPlayback", "failed to start audio", it) }.getOrDefault(false)
+
+    val focusRequest = remember(player) {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener { change ->
+                if (ready && !failed) {
+                    when (change) {
+                        AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                            pausedByFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && playing
+                            if (playing) runCatching { player.pause() }
+                            playing = false
+                        }
+                        AudioManager.AUDIOFOCUS_GAIN -> if (pausedByFocus) {
+                            pausedByFocus = false
+                            playing = startPlayback()
                         }
                     }
                 }
-                .build()
-        } else null
+            }
+            .build()
     }
 
     DisposableEffect(player) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
-            audioManager?.requestAudioFocus(focusRequest)
+        val playbackFile = File(currentPath)
+        var nextLookup: Job? = null
+        player.setOnPreparedListener {
+            ready = true
+            duration = player.duration.coerceAtLeast(0)
+            if (audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                playing = startPlayback()
+            }
+        }
+        player.setOnErrorListener { _, _, _ ->
+            ready = false
+            playing = false
+            failed = true
+            audioManager?.abandonAudioFocusRequest(focusRequest)
+            true
         }
         player.setOnCompletionListener {
-            scope.launch {
-                val next = withContext(Dispatchers.IO) {
-                    runCatching {
-                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime)
-                    }.onFailure {
-                        WeLogger.w("VoiceSpeedPlayback", "next voice lookup failed", it)
-                    }.getOrNull()
-                }
-                if (next != null) {
-                    currentPath = next.path
-                    currentCreateTime = next.createTime
-                    playing = true
-                } else {
-                    playing = false
-                    position = duration
+            playing = false
+            position = duration
+            nextLookup?.cancel()
+            audioManager?.abandonAudioFocusRequest(focusRequest)
+            nextLookup = scope.launch {
+                var decoded: String? = null
+                try {
+                    val next = withContext(Dispatchers.IO) {
+                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime)?.also { decoded = it.path }
+                    }
+                    if (next != null) {
+                        currentCreateTime = next.createTime
+                        currentPath = next.path
+                        decoded = null
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    WeLogger.w("VoiceSpeedPlayback", "Next voice lookup failed")
+                } finally {
+                    decoded?.let { File(it).delete() }
                 }
             }
         }
+        runCatching {
+            player.setAudioAttributes(attributes)
+            player.setDataSource(currentPath)
+            player.prepareAsync()
+        }.onFailure {
+            failed = true
+            WeLogger.w("VoiceSpeedPlayback", "failed to prepare audio", it)
+        }
         onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
-                audioManager?.abandonAudioFocusRequest(focusRequest)
-            }
-            runCatching { player.release() }
+            nextLookup?.cancel()
+            audioManager?.abandonAudioFocusRequest(focusRequest)
+            player.setOnPreparedListener(null)
+            player.setOnErrorListener(null)
+            player.setOnCompletionListener(null)
+            player.release()
+            playbackFile.delete()
         }
     }
 
-    LaunchedEffect(playing) {
+    LaunchedEffect(player, playing) {
         while (playing) {
             position = runCatching { player.currentPosition }.getOrDefault(position)
-            duration = runCatching { player.duration }.getOrDefault(duration)
             delay(200)
         }
     }
 
     fun applySpeed(next: Float) {
         speed = next
-        runCatching {
-            player.playbackParams = PlaybackParams().setSpeed(next)
-        }.onFailure { WeLogger.w("VoiceSpeedPlayback", "failed to set speed", it) }
-    }
-
-    LaunchedEffect(player) {
-        applySpeed(speed)
+        WePrefs.putFloat("voice_playback_speed", next)
+        if (playing) runCatching { player.playbackParams = PlaybackParams().setSpeed(next) }
+            .onFailure { WeLogger.w("VoiceSpeedPlayback", "failed to set speed", it) }
     }
 
     AlertDialogContent(
         title = { Text("语音播放 ${"%.1f".format(speed)}×") },
         text = {
             DefaultColumn {
+                if (!ready) Text(if (failed) "无法播放此语音" else "正在加载语音…")
                 Slider(
+                    enabled = ready,
                     value = position.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
                     onValueChange = { position = it.toInt() },
                     onValueChangeFinished = {
@@ -255,15 +285,16 @@ private fun VoicePlayerDialog(
                         }
                     }
                 }
-                Button(onClick = {
+                Button(enabled = ready, onClick = {
+                    pausedByFocus = false
                     if (playing) {
                         runCatching { player.pause() }
                         playing = false
                     } else {
                         if (position >= duration) runCatching { player.seekTo(0) }
-                        runCatching { player.start() }
-                        playing = true
-                        applySpeed(speed)
+                        if (audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                            playing = startPlayback()
+                        }
                     }
                 }) {
                     Text(if (playing) "暂停" else "继续")
@@ -272,7 +303,6 @@ private fun VoicePlayerDialog(
         },
         confirmButton = {
             Button(onClick = {
-                runCatching { player.stop() }
                 onDismiss()
             }) { Text("关闭") }
         },

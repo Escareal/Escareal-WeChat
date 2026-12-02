@@ -68,7 +68,7 @@ data class UpdateInfo(
 )
 
 object UpdateConfig {
-    // Public repository; releases are read from the same repository.
+    // Anonymous release checks can only access visible releases.
     const val REPO_OWNER = "Escareal"
     const val REPO_NAME = "-Escareal-WeChat"
     const val MANIFEST_ASSET_NAME = "update-manifest.json"

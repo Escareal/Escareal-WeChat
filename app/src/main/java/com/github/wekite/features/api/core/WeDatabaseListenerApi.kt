@@ -74,27 +74,6 @@ object WeDatabaseListenerApi : ApiFeature() {
 
     // ==================== 私有辅助方法 ====================
 
-    private fun formatArgs(args: Array<out Any?>): String {
-        return args.mapIndexed { index, arg ->
-            "arg[$index](${arg?.javaClass?.simpleName ?: "null"})=$arg"
-        }.joinToString(", ")
-    }
-
-    private fun logWithStack(
-        methodName: String,
-        table: String,
-        args: Array<out Any?>,
-        result: Any? = null
-    ) {
-        if (!Preferences.verboseLog) return
-
-        val argsInfo = formatArgs(args)
-        val resultStr = if (result != null) ", result=$result" else ""
-        val stackStr = ", stack=${WeLogger.currentStackTrace}"
-
-        WeLogger.logChunkedD(TAG, "[$methodName] table=$table$resultStr, args=[$argsInfo]$stackStr")
-    }
-
     // ==================== Insert Hook ====================
 
     private fun hookDatabaseInsert() {
@@ -110,7 +89,7 @@ object WeDatabaseListenerApi : ApiFeature() {
                     val table = args[0] as String
                     val values = args[2] as ContentValues
 
-                    logWithStack("Insert", table, args, result)
+                    if (Preferences.verboseLog) WeLogger.d(TAG, "Database insert dispatched")
                     insertListeners.forEach { it.onInsert(table, values) }
                 } catch (e: Throwable) {
                     WeLogger.e(TAG, "Insert dispatch failed", e)
@@ -148,7 +127,7 @@ object WeDatabaseListenerApi : ApiFeature() {
                         val whereArgs = args[3] as Array<String>?
                         val conflictAlgorithm = args[4] as Int
 
-                        logWithStack("Update", table, args)
+                        if (Preferences.verboseLog) WeLogger.d(TAG, "Database update dispatched")
 
                         updateListeners.forEach { it.onUpdate(table, values, whereClause, whereArgs, conflictAlgorithm) }
                     } catch (e: Throwable) {
@@ -186,19 +165,13 @@ object WeDatabaseListenerApi : ApiFeature() {
                     val sql = args[0] as? String ?: return@hookBefore
                     var currentSql = sql
 
-                    logWithStack("rawQuery", "N/A", args)
-
                     queryListeners.forEach { listener ->
                         listener.onQuery(currentSql)?.let { currentSql = it }
                     }
 
                     if (currentSql != sql) {
                         args[0] = currentSql
-                        if (Preferences.verboseLog)
-                            WeLogger.d(
-                                TAG,
-                                "[rawQuery] SQL modified: $sql -> $currentSql, stack=${WeLogger.currentStackTrace}"
-                            )
+                        if (Preferences.verboseLog) WeLogger.d(TAG, "Database query rewritten")
                     }
                 } catch (e: Throwable) {
                     WeLogger.e(TAG, "New version query dispatch failed", e)
@@ -218,23 +191,13 @@ object WeDatabaseListenerApi : ApiFeature() {
                 val sql = args[1] as? String ?: return@hookBefore
                 var currentSql = sql
 
-                logWithStack(
-                    "rawQueryWithFactory",
-                    args[3] as? String ?: "N/A",
-                    args
-                )
-
                 queryListeners.forEach { listener ->
                     listener.onQuery(currentSql)?.let { currentSql = it }
                 }
 
                 if (currentSql != sql) {
                     args[1] = currentSql
-                    if (Preferences.verboseLog)
-                        WeLogger.d(
-                            TAG,
-                            "[rawQueryWithFactory] SQL modified: $sql -> $currentSql, stack=${WeLogger.currentStackTrace}"
-                        )
+                    if (Preferences.verboseLog) WeLogger.d(TAG, "Database query rewritten")
                 }
             } catch (e: Throwable) {
                 WeLogger.e(TAG, "Old version query dispatch failed", e)

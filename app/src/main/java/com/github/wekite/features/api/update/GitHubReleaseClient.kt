@@ -1,6 +1,8 @@
 package com.github.wekite.features.api.update
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,17 +34,28 @@ object GitHubReleaseClient {
 
             var best: UpdateInfo? = null
             for (i in 0 until releases.length()) {
+                ensureActive()
                 val release = releases.optJSONObject(i) ?: continue
                 if (release.optBoolean("draft", false)) continue
+                if (channel == UpdateChannel.STABLE && release.optBoolean("prerelease", false)) continue
 
                 val assets = release.optJSONArray("assets") ?: continue
                 val manifestAsset = findManifestAsset(assets) ?: continue
                 val manifestUrl = manifestAsset.optString("browser_download_url")
                 if (manifestUrl.isBlank()) continue
 
-                val manifest = runCatching {
+                val manifest = try {
                     UpdateManifest.parse(readText(manifestUrl, "application/json"))
-                }.getOrNull() ?: continue
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: IllegalArgumentException) {
+                    continue
+                } catch (_: org.json.JSONException) {
+                    continue
+                }
+
+                if (manifest.tagName != release.optString("tag_name")) continue
+                val apkUrl = findApkAsset(assets, manifest.apkAssetName) ?: continue
 
                 if (manifest.channel != channel.wireName) continue
                 if (manifest.versionCode <= currentVersionCode) continue
@@ -51,7 +64,7 @@ object GitHubReleaseClient {
                 if (currentBest == null || manifest.versionCode > currentBest.manifest.versionCode) {
                     best = UpdateInfo(
                         manifest = manifest,
-                        apkUrl = findApkAsset(assets, manifest.apkAssetName),
+                        apkUrl = apkUrl,
                         releaseUrl = release.optString("html_url"),
                         releaseTitle = release.optString("name").ifBlank {
                             release.optString("tag_name")
@@ -70,24 +83,21 @@ object GitHubReleaseClient {
         return null
     }
 
-    private fun findApkAsset(assets: JSONArray, expectedName: String): String {
-        for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            if (asset.optString("name") != expectedName) continue
-            val url = asset.optString("browser_download_url")
-            if (url.isNotBlank()) return url
-        }
-        error("Release 中缺少 APK 附件: $expectedName")
-    }
+    private fun findApkAsset(assets: JSONArray, expectedName: String): String? =
+        (0 until assets.length())
+            .mapNotNull { assets.optJSONObject(it) }
+            .filter { it.optString("name") == expectedName }
+            .singleOrNull()?.optString("browser_download_url")?.takeIf { it.isNotBlank() }
 
     private fun readText(rawUrl: String, accept: String): String {
         val connection = openTrustedConnection(rawUrl, accept)
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }
-                    ?.take(300).orEmpty()
-                error("GitHub 请求失败 HTTP $code${if (detail.isBlank()) "" else ": $detail"}")
+                val message = if (code == 404) {
+                    "无法访问 GitHub Release（HTTP 404）。请检查仓库地址及可见性。"
+                } else "GitHub 请求失败 HTTP $code"
+                error(message)
             }
             connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream()
@@ -120,11 +130,16 @@ object GitHubReleaseClient {
                 setRequestProperty("User-Agent", "Escareal-WeChat-Updater")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             }
-            val code = connection.responseCode
+            val code = try {
+                connection.responseCode
+            } catch (error: java.io.IOException) {
+                connection.disconnect()
+                throw error
+            }
             if (code in 300..399) {
                 val location = connection.getHeaderField("Location")
-                    ?: error("GitHub 重定向缺少 Location")
                 connection.disconnect()
+                require(location != null) { "GitHub 重定向缺少 Location" }
                 url = URL(url, location)
                 return@repeat
             }
@@ -134,7 +149,7 @@ object GitHubReleaseClient {
     }
 
     private fun requireTrusted(url: URL) {
-        require(url.protocol.equals("https", ignoreCase = true)) {
+        require(url.protocol.equals("https", ignoreCase = true) && url.port in listOf(-1, 443) && url.userInfo == null) {
             "只允许 HTTPS 更新地址"
         }
         require(url.host.lowercase() in ALLOWED_HOSTS) {

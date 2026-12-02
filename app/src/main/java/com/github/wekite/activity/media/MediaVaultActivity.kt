@@ -1,7 +1,10 @@
 package com.github.wekite.activity.media
 
+import android.app.KeyguardManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,11 +14,14 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -27,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +46,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.github.wekite.features.api.media.MediaVaultStore
 import com.github.wekite.ui.utils.theme.ModuleTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,24 +55,71 @@ import java.text.DecimalFormat
 
 @Keep
 class MediaVaultActivity : FragmentActivity() {
+    private var unlocked by mutableStateOf(false)
+    private var backgroundedAt = 0L
+    private var authenticationInProgress by mutableStateOf(false)
+    private var authenticationMessage by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        authenticate()
-        setContent { ModuleTheme { VaultScreen() } }
+        setContent {
+            ModuleTheme {
+                if (unlocked) {
+                    VaultScreen(onLock = { unlocked = false })
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("媒体空间已锁定", style = MaterialTheme.typography.headlineSmall)
+                        Text(authenticationMessage ?: "验证本机身份后可访问媒体文件。")
+                        Button(onClick = ::authenticate, enabled = !authenticationInProgress) {
+                            Text("解锁媒体空间")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (unlocked && backgroundedAt != 0L &&
+            (SystemClock.elapsedRealtime() - backgroundedAt >= 120_000L || keyguard?.isDeviceLocked == true)) {
+            unlocked = false
+        }
+        backgroundedAt = 0L
+    }
+
+    override fun onStop() {
+        if (unlocked) backgroundedAt = SystemClock.elapsedRealtime()
+        super.onStop()
     }
 
     private fun authenticate() {
-        val manager = BiometricManager.from(this)
         val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (manager.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) return
+        if (BiometricManager.from(this).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            authenticationMessage = "当前无法验证身份。请检查系统锁屏或生物识别设置。"
+            return
+        }
+        authenticationMessage = null
+        authenticationInProgress = true
         BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    authenticationInProgress = false
+                    unlocked = true
+                }
+
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    finish()
+                    authenticationInProgress = false
+                    authenticationMessage = "身份验证未完成，媒体空间保持锁定。"
                 }
             },
         ).authenticate(
@@ -75,23 +130,42 @@ class MediaVaultActivity : FragmentActivity() {
                 .build(),
         )
     }
+
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun VaultScreen() {
+private fun VaultScreen(onLock: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf(MediaVaultStore.list(context)) }
+    var items by remember { mutableStateOf(emptyList<MediaVaultStore.Item>()) }
+    var indexReady by remember { mutableStateOf(false) }
+    var usedBytes by remember { mutableStateOf(0L) }
+    var capacityMiB by remember { mutableStateOf(MediaVaultStore.capacityMiB(context)) }
     var showTrash by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<MediaVaultStore.Item?>(null) }
 
-    fun refresh(trash: Boolean = showTrash) {
-        showTrash = trash
-        items = MediaVaultStore.list(context, includeTrash = trash)
+    suspend fun refresh(trash: Boolean = showTrash) {
+        try {
+            val (allItems, storedBytes) = withContext(Dispatchers.IO) {
+                MediaVaultStore.list(context, includeTrash = true) to MediaVaultStore.usedBytes(context)
+            }
+            items = allItems.filter { it.trashed == trash }
+            usedBytes = storedBytes
+            showTrash = trash
+            indexReady = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            items = emptyList()
+            indexReady = false
+            message = "无法读取媒体索引。已保留现有文件。"
+        }
     }
+
+    LaunchedEffect(Unit) { refresh() }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -105,8 +179,8 @@ private fun VaultScreen() {
                     MediaVaultStore.import(context, uri, name)
                 }
             }.onSuccess {
-                refresh()
                 message = "已加密导入"
+                refresh()
             }.onFailure { message = "导入失败：${it.message}" }
             busy = false
         }
@@ -116,6 +190,7 @@ private fun VaultScreen() {
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri: Uri? ->
         val item = pendingExport ?: return@rememberLauncherForActivityResult
+        pendingExport = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
@@ -124,7 +199,6 @@ private fun VaultScreen() {
             }.onSuccess { message = "已导出" }
                 .onFailure { message = "导出失败：${it.message}" }
             busy = false
-            pendingExport = null
         }
     }
 
@@ -142,7 +216,7 @@ private fun VaultScreen() {
                         uri,
                     )
                 }
-            }.onSuccess { message = "已导出全部加密文件的 ZIP" }
+            }.onSuccess { message = "已导出 ZIP。导出文件未经媒体空间加密。" }
                 .onFailure { message = "批量导出失败：${it.message}" }
             busy = false
         }
@@ -164,13 +238,18 @@ private fun VaultScreen() {
                     }.onSuccess { imported++ }.onFailure { failed++ }
                 }
             }
-            refresh()
             message = "批量导入完成：成功 $imported，失败 $failed"
+            refresh()
             busy = false
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("加密媒体空间") }) }) { padding ->
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("加密媒体空间") },
+            actions = { TextButton(enabled = !busy, onClick = onLock) { Text("锁定") } },
+        )
+    }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
@@ -184,23 +263,37 @@ private fun VaultScreen() {
                             "仅处理你主动导入的文件；不扫描微信聊天数据库或媒体目录。",
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (indexReady) {
+                            Text("已使用 ${formatSize(usedBytes)} / $capacityMiB MiB（含回收站）")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                MediaVaultStore.capacityOptionsMiB.forEach { option ->
+                                    TextButton(
+                                        enabled = !busy && option != capacityMiB,
+                                        onClick = {
+                                            MediaVaultStore.setCapacityMiB(context, option)
+                                            capacityMiB = option
+                                        },
+                                    ) { Text("$option MiB") }
+                                }
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                enabled = !busy,
+                                enabled = indexReady && !busy,
                                 onClick = { importLauncher.launch(arrayOf("*/*")) },
                             ) { Text("导入文件") }
                             Button(
-                                enabled = !busy,
+                                enabled = indexReady && !busy,
                                 onClick = { importManyLauncher.launch(arrayOf("*/*")) },
                             ) { Text("批量导入") }
                             Button(
-                                enabled = !busy,
-                                onClick = { refresh(!showTrash) },
+                                enabled = indexReady && !busy,
+                                onClick = { scope.launch { refresh(!showTrash) } },
                             ) { Text(if (showTrash) "查看正常文件" else "查看回收站") }
                         }
                         if (!showTrash) {
                             Button(
-                                enabled = !busy,
+                                enabled = indexReady && !busy,
                                 onClick = { zipExportLauncher.launch("escareal-media.zip") },
                             ) { Text("导出全部 ZIP") }
                         }
@@ -211,7 +304,7 @@ private fun VaultScreen() {
                 }
             }
 
-            if (items.isEmpty()) {
+            if (indexReady && items.isEmpty()) {
                 item { Text(if (showTrash) "回收站为空" else "媒体空间为空") }
             }
 
@@ -226,14 +319,14 @@ private fun VaultScreen() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!item.trashed) {
                                 TextButton(
-                                    enabled = !busy,
+                                    enabled = indexReady && !busy,
                                     onClick = {
                                         pendingExport = item
                                         exportLauncher.launch(item.displayName)
                                     },
                                 ) { Text("导出") }
                                 TextButton(
-                                    enabled = !busy,
+                                    enabled = indexReady && !busy,
                                     onClick = {
                                         scope.launch {
                                             runCatching {
@@ -247,7 +340,7 @@ private fun VaultScreen() {
                                 ) { Text("移入回收站") }
                             } else {
                                 TextButton(
-                                    enabled = !busy,
+                                    enabled = indexReady && !busy,
                                     onClick = {
                                         scope.launch {
                                             runCatching {
@@ -260,7 +353,7 @@ private fun VaultScreen() {
                                     },
                                 ) { Text("恢复") }
                                 TextButton(
-                                    enabled = !busy,
+                                    enabled = indexReady && !busy,
                                     onClick = {
                                         scope.launch {
                                             runCatching {

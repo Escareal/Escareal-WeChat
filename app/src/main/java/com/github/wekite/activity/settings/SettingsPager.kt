@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,6 +72,7 @@ import com.mikepenz.aboutlibraries.entity.Library
 import com.tencent.mm.ui.LauncherUI
 import com.github.wekite.BuildConfig
 import com.github.wekite.R
+import com.github.wekite.activity.MainActivity
 import com.github.wekite.activity.TransparentActivity
 import com.github.wekite.activity.media.MediaVaultActivity
 import com.github.wekite.constants.Preferences
@@ -81,6 +83,9 @@ import com.github.wekite.features.api.update.UpdateChannel
 import com.github.wekite.features.api.update.UpdateDownloader
 import com.github.wekite.features.api.update.UpdateInfo
 import com.github.wekite.features.api.update.UpdateInstaller
+import com.github.wekite.features.items.chat.AntiMessageRecall
+import com.github.wekite.features.items.chat.VoiceSpeedPlayback
+import com.github.wekite.features.items.chat.GroupKeywordAlerts
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.content.MiuixSmallTitle
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
@@ -90,10 +95,12 @@ import com.github.wekite.ui.utils.theme.AppThemeMode
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.WeLogger
+import com.github.wekite.utils.android.showToast
 import com.github.wekite.utils.android.showToastSuspend
 import com.github.wekite.utils.formatEpoch
 import com.github.wekite.utils.serialization.DefaultJson
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,8 +141,24 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 //  Page 2 — Settings
 // ---------------------------------------------------------------------------
 
+enum class SettingsSection(val title: String) {
+    Recall("消息防撤回"),
+    Voice("语音增强"),
+    Friends("好友管理"),
+    Keywords("群聊关键词"),
+    Media("媒体空间"),
+    Appearance("外观与交互"),
+    Privacy("隐私与性能"),
+    Updates("版本更新"),
+    About("关于模块"),
+}
+
 @Composable
-fun SettingsPager(onOpenLicense: () -> Unit) {
+fun SettingsPager(
+    onOpenLicense: () -> Unit,
+    section: SettingsSection? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val context = LocalComponentActivity.current
 
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -144,7 +167,11 @@ fun SettingsPager(onOpenLicense: () -> Unit) {
     ClearConfigDialog(show = showClearConfirm, onDismiss = { showClearConfirm = false })
     ResetAdapterDialog(show = showResetAdapter, onDismiss = { showResetAdapter = false })
 
-    MiuixListScaffold(title = "设置") {
+    MiuixListScaffold(
+        title = section?.title ?: "设置",
+        navigationIcon = onBack?.let { back -> { TextButton(text = "返回", onClick = back) } },
+    ) {
+        if (section == null) {
         // Account info card — shown at top of Settings tab.
         item {
             Spacer(Modifier.height(12.dp))
@@ -156,117 +183,169 @@ fun SettingsPager(onOpenLicense: () -> Unit) {
             ModuleStatusCard()
         }
 
-        // 界面
-        item {
-            MiuixSmallTitle(text = "界面", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                ThemeSection()
+        }
+
+        val feature = when (section) {
+            SettingsSection.Recall -> AntiMessageRecall
+            SettingsSection.Voice -> VoiceSpeedPlayback
+            SettingsSection.Keywords -> GroupKeywordAlerts
+            else -> null
+        }
+        if (feature != null) {
+            item {
+                var checked by remember(feature) {
+                    mutableStateOf(WePrefs.getBoolOrDef(feature.name, feature.defaultEnabled))
+                }
+                LiquidGlassCard {
+                    FeatureRow(item = feature, checked = checked, onCheckedChange = { checked = it })
+                }
             }
         }
 
-        // 隐私授权
-        item {
-            MiuixSmallTitle(text = "隐私授权", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                PrefSwitch(
-                    key = Preferences.ALLOW_WECHAT_DB_ACCESS,
-                    title = "允许微信数据库访问",
-                    summary = "默认关闭。开启后部分增强功能会直接读取/修改当前微信用户的聊天、联系人或朋友圈数据库；仅作用于当前微信用户，不会上传。改动需重启微信生效。",
-                    icon = MaterialSymbols.Outlined.Block,
-                )
-                PrefSwitch(
-                    key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
-                    title = "允许核心消息读取",
-                    summary = "默认开启。仅供防撤回、自动缓存、加入群聊自动免打扰读取当前微信用户的消息表；关闭后这些已有功能会停止工作。仅当前用户，不上传。",
-                    icon = MaterialSymbols.Outlined.Block,
-                )
+        if (section == SettingsSection.Friends) {
+            item { FriendStatusCard(context) }
+        }
+
+        if (section == null || section == SettingsSection.Media) {
+            item {
+                LiquidGlassCard {
+                    PrefArrow(
+                        title = "加密媒体空间",
+                        summary = "本地 AES-GCM 加密；仅处理主动导入的文件",
+                        icon = MaterialSymbols.Outlined.Block,
+                        onClick = {
+                            val destination = if (context.packageName == BuildConfig.APPLICATION_ID) {
+                                Intent(context, MediaVaultActivity::class.java)
+                            } else {
+                                Intent().setClassName(BuildConfig.APPLICATION_ID, MainActivity::class.java.name)
+                                    .putExtra(EXTRA_SHOW_MEDIA, true)
+                            }
+                            try {
+                                context.startActivity(destination)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                showToast(context, "当前系统用户下未找到 Escareal WeChat 应用。")
+                            }
+                        },
+                    )
+                }
             }
         }
 
-        // 调试 (原「兼容」卡片已并入此处)
-        item {
-            MiuixSmallTitle(text = "调试", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                PrefSwitch(
-                    key = Preferences.VERBOSE_LOG,
-                    title = "详细日志",
-                    summary = "输出高频日志 (这可能会暴露你的隐私信息）",
-                    icon = MaterialSymbols.Outlined.Frame_bug,
-                )
-                PrefSwitch(
-                    key = Preferences.SHOW_STARTUP_TOAST,
-                    title = "显示加载完成 Toast",
-                    summary = "全部功能加载完成后显示 Toast 提示",
-                    icon = MaterialSymbols.Outlined.Notifications,
-                )
-                PrefSwitch(
-                    key = Preferences.NO_DEX_RESOLVE,
-                    title = "禁用版本适配",
-                    summary = "不弹出 DEX 查找对话框，未适配功能将不会被加载",
-                    icon = MaterialSymbols.Outlined.Block,
-                )
-                PrefArrow(
-                    title = "重置适配信息",
-                    summary = "清除 DEX 缓存, 等待下次启动时重新适配",
-                    icon = MaterialSymbols.Outlined.Build_circle,
-                    onClick = { showResetAdapter = true },
-                )
+        if (section == null || section == SettingsSection.Appearance) {
+            // 界面
+            item {
+                MiuixSmallTitle(text = "界面", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    ThemeSection()
+                }
             }
         }
 
-        // 更新
-        item {
-            MiuixSmallTitle(text = "更新", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                UpdateSection(context)
+        if (section == null || section == SettingsSection.Privacy) {
+            // 隐私授权
+            item {
+                MiuixSmallTitle(text = "隐私授权", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    PrefSwitch(
+                        key = Preferences.ALLOW_WECHAT_DB_ACCESS,
+                        title = "允许微信数据库访问",
+                        summary = "默认关闭。开启后部分增强功能会直接读取/修改当前微信用户的聊天、联系人或朋友圈数据库；仅作用于当前微信用户，不会上传。改动需重启微信生效。",
+                        icon = MaterialSymbols.Outlined.Block,
+                    )
+                    PrefSwitch(
+                        key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
+                        title = "允许核心消息读取",
+                        summary = "默认开启。仅供防撤回、自动缓存、加入群聊自动免打扰读取当前微信用户的消息表；关闭后这些已有功能会停止工作。仅当前用户，不上传。",
+                        icon = MaterialSymbols.Outlined.Block,
+                    )
+                }
             }
         }
 
-        // 配置
-        item {
-            MiuixSmallTitle(text = "配置", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                PrefArrow(
-                    title = "加密媒体空间",
-                    summary = "本地 AES-GCM 加密；仅处理主动导入的文件",
-                    icon = MaterialSymbols.Outlined.Block,
-                    onClick = {
-                        context.startActivity(Intent(context, MediaVaultActivity::class.java))
-                    },
-                )
-                PrefArrow(
-                    title = "导出配置",
-                    summary = "将模块配置导出为 JSON",
-                    icon = MaterialSymbols.Outlined.Upload,
-                    onClick = { exportConfig(context) },
-                )
-                PrefArrow(
-                    title = "导入配置",
-                    summary = "从 JSON 导入模块配置; JSON 中的配置将会与现有配置合并, 覆盖所有已存在的配置",
-                    icon = MaterialSymbols.Outlined.Download,
-                    onClick = { importConfig(context) },
-                )
-                PrefArrow(
-                    title = "清除配置",
-                    summary = "清除全部模块配置 (警告: 此操作不可逆!)",
-                    icon = MaterialSymbols.Outlined.Delete_forever,
-                    onClick = { showClearConfirm = true },
-                )
+        if (section == null || section == SettingsSection.Privacy) {
+            // 调试 (原「兼容」卡片已并入此处)
+            item {
+                MiuixSmallTitle(text = "调试", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    PrefSwitch(
+                        key = Preferences.VERBOSE_LOG,
+                        title = "详细日志",
+                        summary = "输出高频日志 (这可能会暴露你的隐私信息）",
+                        icon = MaterialSymbols.Outlined.Frame_bug,
+                    )
+                    PrefSwitch(
+                        key = Preferences.SHOW_STARTUP_TOAST,
+                        title = "显示加载完成 Toast",
+                        summary = "全部功能加载完成后显示 Toast 提示",
+                        icon = MaterialSymbols.Outlined.Notifications,
+                    )
+                    PrefSwitch(
+                        key = Preferences.NO_DEX_RESOLVE,
+                        title = "禁用版本适配",
+                        summary = "不弹出 DEX 查找对话框，未适配功能将不会被加载",
+                        icon = MaterialSymbols.Outlined.Block,
+                    )
+                    PrefArrow(
+                        title = "重置适配信息",
+                        summary = "清除 DEX 缓存, 等待下次启动时重新适配",
+                        icon = MaterialSymbols.Outlined.Build_circle,
+                        onClick = { showResetAdapter = true },
+                    )
+                }
             }
         }
 
-        // 关于
-        item {
-            MiuixSmallTitle(text = "关于", modifier = Modifier.padding(top = 12.dp))
-            LiquidGlassCard {
-                PrefArrow(title = "版本", summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = MaterialSymbols.Outlined.Label)
-                PrefArrow(title = "构建提交时间", summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true), icon = MaterialSymbols.Outlined.Build_circle)
-                PrefArrow(
-                    title = "开放源代码许可",
-                    summary = "本项目使用的开放源代码库许可",
-                    icon = MaterialSymbols.Outlined.License,
-                    onClick = onOpenLicense,
-                )
+        if (section == null || section == SettingsSection.Updates) {
+            // 更新
+            item {
+                MiuixSmallTitle(text = "更新", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    UpdateSection(context)
+                }
+            }
+        }
+
+        if (section == null || section == SettingsSection.Privacy) {
+            // 配置
+            item {
+                MiuixSmallTitle(text = "配置", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    PrefArrow(
+                        title = "导出配置",
+                        summary = "将模块配置导出为 JSON",
+                        icon = MaterialSymbols.Outlined.Upload,
+                        onClick = { exportConfig(context) },
+                    )
+                    PrefArrow(
+                        title = "导入配置",
+                        summary = "从 JSON 导入模块配置; JSON 中的配置将会与现有配置合并, 覆盖所有已存在的配置",
+                        icon = MaterialSymbols.Outlined.Download,
+                        onClick = { importConfig(context) },
+                    )
+                    PrefArrow(
+                        title = "清除配置",
+                        summary = "清除全部模块配置 (警告: 此操作不可逆!)",
+                        icon = MaterialSymbols.Outlined.Delete_forever,
+                        onClick = { showClearConfirm = true },
+                    )
+                }
+            }
+        }
+
+        if (section == null || section == SettingsSection.About) {
+            // 关于
+            item {
+                MiuixSmallTitle(text = "关于", modifier = Modifier.padding(top = 12.dp))
+                LiquidGlassCard {
+                    PrefArrow(title = "版本", summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = MaterialSymbols.Outlined.Label)
+                    PrefArrow(title = "构建提交时间", summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true), icon = MaterialSymbols.Outlined.Build_circle)
+                    PrefArrow(
+                        title = "开放源代码许可",
+                        summary = "本项目使用的开放源代码库许可",
+                        icon = MaterialSymbols.Outlined.License,
+                        onClick = onOpenLicense,
+                    )
+                }
             }
         }
 
@@ -290,24 +369,61 @@ private sealed interface UpdateUiState {
 
 @Composable
 private fun UpdateSection(context: ComponentActivity) {
+    if (context.packageName != BuildConfig.APPLICATION_ID) {
+        BasicComponent(
+            title = "在独立应用检查更新",
+            summary = "更新请求和安装授权由 Escareal WeChat 应用处理。",
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent().setClassName(
+                        BuildConfig.APPLICATION_ID,
+                        "com.github.wekite.activity.MainActivity",
+                    ).putExtra(EXTRA_SHOW_UPDATES, true))
+                }
+            },
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
     var channel by remember {
         mutableStateOf(UpdateChannel.fromWire(WePrefs.getStringOrDef("update_channel", "stable")))
     }
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
     var downloader by remember { mutableStateOf<UpdateDownloader?>(null) }
+    var autoCheck by remember { mutableStateOf(WePrefs.getBoolOrDef("update_check_on_open", false)) }
 
     val check: () -> Unit = {
-        state = UpdateUiState.Checking
-        scope.launch {
-            state = try {
-                val info = GitHubReleaseClient.findLatest(channel, BuildConfig.VERSION_CODE)
-                if (info == null) UpdateUiState.NoUpdate else UpdateUiState.Available(info)
-            } catch (e: Exception) {
-                UpdateUiState.Error(e.message ?: "检查更新失败")
+        if (state !is UpdateUiState.Checking && downloader == null) {
+            state = UpdateUiState.Checking
+            WePrefs.putLong("update_last_check_${channel.wireName}", System.currentTimeMillis())
+            scope.launch {
+                state = try {
+                    val info = GitHubReleaseClient.findLatest(channel, BuildConfig.VERSION_CODE)
+                    if (info == null) UpdateUiState.NoUpdate else UpdateUiState.Available(info)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    UpdateUiState.Error(error.message ?: "检查更新失败")
+                }
             }
         }
     }
+
+    LaunchedEffect(channel, autoCheck) {
+        val now = System.currentTimeMillis()
+        val previous = WePrefs.getLongOrDef("update_last_check_${channel.wireName}", 0L)
+        if (autoCheck && previous <= now && now - previous >= 24 * 60 * 60 * 1000L) check()
+    }
+
+    SwitchPreference(
+        title = "打开更新页时检查",
+        summary = "默认关闭；各渠道每 24 小时最多自动检查一次。",
+        checked = autoCheck,
+        onCheckedChange = {
+            autoCheck = it
+            WePrefs.putBool("update_check_on_open", it)
+        },
+    )
 
     val download: (UpdateInfo) -> Unit = { info ->
         val d = UpdateDownloader(context)
@@ -318,14 +434,20 @@ private fun UpdateSection(context: ComponentActivity) {
                 val file = d.download(info) { done, total ->
                     context.runOnUiThread {
                         val percent = if (total > 0) (done * 100 / total).toInt() else 0
-                        state = UpdateUiState.Downloading(percent.coerceIn(0, 100), false)
+                        if (downloader === d) {
+                            val paused = (state as? UpdateUiState.Downloading)?.paused == true
+                            state = UpdateUiState.Downloading(percent.coerceIn(0, 100), paused)
+                        }
                     }
                 }
                 state = UpdateUiState.Ready(file)
+            } catch (e: CancellationException) {
+                if (downloader === d) state = UpdateUiState.Idle
+                throw e
             } catch (e: Exception) {
-                state = UpdateUiState.Error(e.message ?: "下载失败")
+                if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
             } finally {
-                downloader = null
+                if (downloader === d) downloader = null
             }
         }
     }
@@ -338,9 +460,11 @@ private fun UpdateSection(context: ComponentActivity) {
         summary = "稳定版只接收 Stable；测试版接收 Beta。GitHub Releases 为唯一更新源。",
         icon = MaterialSymbols.Outlined.Sync,
         onSelected = {
-            channel = it
-            WePrefs.putString("update_channel", it.wireName)
-            state = UpdateUiState.Idle
+            if (state !is UpdateUiState.Checking && downloader == null) {
+                channel = it
+                WePrefs.putString("update_channel", it.wireName)
+                state = UpdateUiState.Idle
+            }
         },
     )
 
@@ -353,7 +477,7 @@ private fun UpdateSection(context: ComponentActivity) {
     when (val s = state) {
         UpdateUiState.Idle -> BasicComponent(
             title = "更新状态",
-            summary = "手动检查公开仓库的最新 Release；不会后台静默下载或安装。",
+            summary = "检查当前渠道的 GitHub Releases。下载与安装须主动确认。",
         )
         UpdateUiState.Checking -> BasicComponent(
             title = "更新状态",
@@ -407,8 +531,6 @@ private fun UpdateSection(context: ComponentActivity) {
                     text = "取消",
                     onClick = {
                         downloader?.cancel()
-                        downloader = null
-                        state = UpdateUiState.Idle
                     },
                     modifier = Modifier.weight(1f),
                 )

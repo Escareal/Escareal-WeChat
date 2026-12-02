@@ -7,11 +7,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.github.wekite.BuildConfig
 import java.io.File
 
 object UpdateInstaller {
 
     fun install(context: Context, apk: File) {
+        require(context.packageName == BuildConfig.APPLICATION_ID) { "只能在独立应用中安装更新" }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
@@ -32,7 +34,6 @@ object UpdateInstaller {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
         }
         context.startActivity(intent)
     }

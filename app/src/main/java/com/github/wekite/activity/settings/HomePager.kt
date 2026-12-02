@@ -93,6 +93,7 @@ private fun openLsposedManager(context: Context) {
 fun HomePager(
     onOpenEnabledFeatures: () -> Unit,
     onOpenFeatures: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit,
 ) {
     val enabledCount = remember {
         FeaturesProvider.ALL_HOOK_ITEMS
@@ -117,6 +118,14 @@ fun HomePager(
                     onOpenFeatures = onOpenFeatures
                 )
                 SystemInfoCard()
+                com.github.wekite.ui.content.liquid.LiquidGlassCard {
+                    SettingsSection.entries.forEach { section ->
+                        top.yukonga.miuix.kmp.preference.ArrowPreference(
+                            title = section.title,
+                            onClick = { onOpenSection(section) },
+                        )
+                    }
+                }
                 Spacer(Modifier.height(CONTENT_BOTTOM_INSET))
             }
         }

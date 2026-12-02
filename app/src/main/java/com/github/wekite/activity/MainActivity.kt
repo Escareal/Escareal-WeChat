@@ -57,6 +57,10 @@ import com.composables.icons.materialsymbols.outlinedfilled.More_vert
 import com.composables.icons.materialsymbols.outlinedfilled.Warning
 import com.topjohnwu.superuser.Shell
 import com.github.wekite.BuildConfig
+import com.github.wekite.activity.media.MediaVaultActivity
+import com.github.wekite.activity.settings.EXTRA_SHOW_MEDIA
+import com.github.wekite.activity.settings.EXTRA_SHOW_UPDATES
+import com.github.wekite.activity.settings.SettingsActivity
 import com.github.wekite.constants.PackageNames
 import com.github.wekite.loader.target.WeChatTargets
 import com.github.wekite.loader.target.ZygiskDeployer
@@ -91,6 +95,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_SHOW_MEDIA, false)) {
+            startActivity(android.content.Intent(this, MediaVaultActivity::class.java))
+            finish()
+            return
+        }
+        if (intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
+            startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra(EXTRA_SHOW_UPDATES, true))
+            finish()
+            return
+        }
+
         enableEdgeToEdge()
 
         if (BuildConfig.HAS_LIBXPOSED_ENTRY) {

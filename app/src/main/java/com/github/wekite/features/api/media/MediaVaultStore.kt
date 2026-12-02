@@ -4,12 +4,14 @@ import android.content.Context
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedOutputStream
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -30,6 +32,22 @@ object MediaVaultStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
     private const val HEADER_VERSION = 1
+    private const val MIB = 1024L * 1024L
+    val capacityOptionsMiB = listOf(256, 512, 1024, 2048)
+
+    fun capacityMiB(context: Context): Int =
+        context.getSharedPreferences("media_vault", Context.MODE_PRIVATE).getInt("capacity_mib", 512)
+            .takeIf { it in capacityOptionsMiB } ?: 512
+
+    fun setCapacityMiB(context: Context, value: Int) {
+        require(value in capacityOptionsMiB)
+        context.getSharedPreferences("media_vault", Context.MODE_PRIVATE)
+            .edit().putInt("capacity_mib", value).apply()
+    }
+
+    @Synchronized
+    fun usedBytes(context: Context): Long = objectsDir(context).listFiles().orEmpty()
+        .asSequence().filter { it.isFile && it.extension == "bin" }.sumOf(File::length)
 
     data class Item(
         val id: String,
@@ -39,6 +57,7 @@ object MediaVaultStore {
         val objectFile: File,
     )
 
+    @Synchronized
     fun list(context: Context, includeTrash: Boolean = false): List<Item> {
         val index = readIndex(context)
         return (0 until index.length()).mapNotNull { i ->
@@ -55,23 +74,36 @@ object MediaVaultStore {
             .sortedByDescending { it.objectFile.lastModified() }
     }
 
+    @Synchronized
     fun import(context: Context, uri: Uri, displayName: String): Item {
+        val index = readIndex(context)
         val id = UUID.randomUUID().toString()
         val dir = objectsDir(context).apply { mkdirs() }
         val file = File(dir, "$id.bin")
+        val remaining = capacityMiB(context) * MIB - usedBytes(context)
         try {
             val cipher = encryptCipher()
+            val availablePlainBytes = remaining - 2 - cipher.iv.size - GCM_TAG_BITS / 8
+            require(availablePlainBytes >= 0L) { "媒体空间容量不足" }
             context.contentResolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { raw ->
                     raw.write(byteArrayOf(HEADER_VERSION.toByte()))
                     raw.write(byteArrayOf(cipher.iv.size.toByte()))
                     raw.write(cipher.iv)
                     CipherOutputStream(raw, cipher).use { encrypted ->
-                        input.copyTo(encrypted, 128 * 1024)
+                        val buffer = ByteArray(128 * 1024)
+                        var transferred = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            transferred += count
+                            require(transferred <= availablePlainBytes) { "媒体空间容量不足" }
+                            encrypted.write(buffer, 0, count)
+                        }
                     }
                 }
             } ?: error("无法读取所选文件")
-            addIndex(context, id, displayName, file.length())
+            addIndex(context, index, id, displayName, file.length())
             return Item(id, displayName, file.length(), false, file)
         } catch (e: Exception) {
             file.delete()
@@ -80,18 +112,8 @@ object MediaVaultStore {
     }
 
     fun export(context: Context, item: Item, uri: Uri) {
-        val input = item.objectFile.inputStream()
-        val headerVersion = input.read()
-        require(headerVersion == HEADER_VERSION) { "媒体文件头损坏" }
-        val ivLength = input.read()
-        require(ivLength in 12..32) { "媒体文件 IV 损坏" }
-        val iv = ByteArray(ivLength)
-        require(input.read(iv) == iv.size) { "媒体文件 IV 不完整" }
-        val cipher = decryptCipher(iv)
         context.contentResolver.openOutputStream(uri, "w")?.use { output ->
-            CipherInputStream(input, cipher).use { decrypted ->
-                decrypted.copyTo(output, 128 * 1024)
-            }
+            decryptToStream(item, output)
         } ?: error("无法写入目标文件")
     }
 
@@ -114,9 +136,11 @@ object MediaVaultStore {
 
     fun restore(context: Context, item: Item) = setTrashed(context, item.id, false)
 
+    @Synchronized
     fun deletePermanently(context: Context, item: Item) {
-        item.objectFile.delete()
         val index = readIndex(context)
+        val file = objectFile(context, item.id) ?: return
+        check(file.delete()) { "无法删除所选媒体" }
         val next = JSONArray()
         for (i in 0 until index.length()) {
             val obj = index.optJSONObject(i) ?: continue
@@ -126,13 +150,13 @@ object MediaVaultStore {
     }
 
     private fun decryptToStream(item: Item, output: java.io.OutputStream) {
-        item.objectFile.inputStream().use { input ->
+        DataInputStream(item.objectFile.inputStream().buffered()).use { input ->
             val version = input.read()
             require(version == HEADER_VERSION) { "媒体文件头损坏" }
             val ivLength = input.read()
             require(ivLength in 12..32) { "媒体文件 IV 损坏" }
             val iv = ByteArray(ivLength)
-            require(input.read(iv) == iv.size) { "媒体文件 IV 不完整" }
+            input.readFully(iv)
             CipherInputStream(input, decryptCipher(iv)).use { decrypted ->
                 decrypted.copyTo(output, 128 * 1024)
             }
@@ -140,7 +164,10 @@ object MediaVaultStore {
     }
 
     private fun uniqueName(name: String, used: MutableSet<String>): String {
-        val base = name.ifBlank { "media" }
+        val base = name.replace('\\', '/').substringAfterLast('/')
+            .filterNot { it.isISOControl() || it == ':' }
+            .takeUnless { it.isBlank() || it == "." || it == ".." }
+            ?: "media"
         var candidate = base
         var index = 1
         while (!used.add(candidate)) {
@@ -150,6 +177,7 @@ object MediaVaultStore {
         return candidate
     }
 
+    @Synchronized
     private fun setTrashed(context: Context, id: String, trashed: Boolean) {
         val index = readIndex(context)
         for (i in 0 until index.length()) {
@@ -162,8 +190,7 @@ object MediaVaultStore {
         writeIndex(context, index)
     }
 
-    private fun addIndex(context: Context, id: String, name: String, size: Long) {
-        val index = readIndex(context)
+    private fun addIndex(context: Context, index: JSONArray, id: String, name: String, size: Long) {
         index.put(
             JSONObject()
                 .put("id", id)
@@ -175,19 +202,33 @@ object MediaVaultStore {
         writeIndex(context, index)
     }
 
-    private fun readIndex(context: Context): JSONArray =
-        runCatching {
-            val file = indexFile(context)
-            if (file.isFile) JSONArray(file.readText(Charsets.UTF_8)) else JSONArray()
-        }.getOrElse { JSONArray() }
+    private fun readIndex(context: Context): JSONArray {
+        val path = indexFile(context)
+        val file = AtomicFile(path)
+        val raw = try {
+            file.readFully()
+        } catch (e: FileNotFoundException) {
+            if (path.exists() || File(path.parentFile, path.name + ".bak").exists()) {
+                throw IllegalStateException("无法读取媒体索引", e)
+            }
+            return JSONArray()
+        }
+        return try {
+            JSONArray(raw.toString(Charsets.UTF_8))
+        } catch (e: org.json.JSONException) {
+            throw IllegalStateException("媒体索引损坏，已保留原文件", e)
+        }
+    }
 
     private fun writeIndex(context: Context, index: JSONArray) {
-        val file = indexFile(context)
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(index.toString(), Charsets.UTF_8)
-        if (!temp.renameTo(file)) {
-            temp.copyTo(file, overwrite = true)
-            temp.delete()
+        val file = AtomicFile(indexFile(context))
+        val output = file.startWrite()
+        try {
+            output.write(index.toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (e: Exception) {
+            file.failWrite(output)
+            throw e
         }
     }
 
@@ -198,7 +239,7 @@ object MediaVaultStore {
         File(context.filesDir, "media_vault/objects")
 
     private fun objectFile(context: Context, id: String): File? {
-        if (id.isBlank()) return null
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return null
         val file = File(objectsDir(context), "$id.bin")
         return file.takeIf { it.isFile }
     }
@@ -222,7 +263,7 @@ object MediaVaultStore {
 
     private fun encryptCipher(): Cipher =
         Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, randomIv()))
+            init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         }
 
     private fun decryptCipher(iv: ByteArray): Cipher =
@@ -230,5 +271,4 @@ object MediaVaultStore {
             init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         }
 
-    private fun randomIv(): ByteArray = ByteArray(12).also(SecureRandom()::nextBytes)
 }

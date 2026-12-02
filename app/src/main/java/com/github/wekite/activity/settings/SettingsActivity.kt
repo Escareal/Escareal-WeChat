@@ -109,6 +109,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.Text as M3Text
 
+const val EXTRA_SHOW_UPDATES = "dev.escareal.wechat.SHOW_UPDATES"
+const val EXTRA_SHOW_MEDIA = "dev.escareal.wechat.SHOW_MEDIA"
+
 val LocalComponentActivity = staticCompositionLocalOf<ComponentActivity> { error("not provided") }
 
 @Keep
@@ -122,7 +125,7 @@ class SettingsActivity : ComponentActivity() {
                 LocalComponentActivity provides this
             ) {
                 ModuleTheme {
-                    SettingsRoot(onFinish = { finish() })
+                    SettingsRoot(onFinish = { finish() }, showUpdates = intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false))
                 }
             }
         }
@@ -153,12 +156,17 @@ val FEATURE_CATEGORIES = listOf(
 private sealed interface SettingsNavTarget {
     data object Main : SettingsNavTarget
     data class Category(val name: String) : SettingsNavTarget
+    data class Section(val section: SettingsSection) : SettingsNavTarget
     data object License : SettingsNavTarget
 }
 
 @Composable
-private fun SettingsRoot(onFinish: () -> Unit) {
-    val stack = remember { mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main) }
+private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
+    val stack = remember {
+        mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main).apply {
+            if (showUpdates) add(SettingsNavTarget.Section(SettingsSection.Updates))
+        }
+    }
     val pagerState = rememberPagerState(pageCount = { TAB_ITEMS.size })
     val scope = rememberCoroutineScope()
 
@@ -168,11 +176,18 @@ private fun SettingsRoot(onFinish: () -> Unit) {
                 pagerState = pagerState,
                 onOpenCategory = { push(SettingsNavTarget.Category(it)) },
                 onOpenLicense = { push(SettingsNavTarget.License) },
+                onOpenSection = { push(SettingsNavTarget.Section(it)) },
             )
 
             is SettingsNavTarget.Category -> CategoryDetailScreen(
                 categoryName = screen.name,
                 onBack = pop,
+            )
+
+            is SettingsNavTarget.Section -> SettingsPager(
+                section = screen.section,
+                onBack = pop,
+                onOpenLicense = { push(SettingsNavTarget.License) },
             )
 
             SettingsNavTarget.License -> LicenseScreen(
@@ -195,10 +210,14 @@ private fun MainPagerScreen(
     pagerState: PagerState,
     onOpenCategory: (String) -> Unit,
     onOpenLicense: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit,
 ) {
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
     val backdrop = rememberLayerBackdrop()
+    val powerManager = LocalComponentActivity.current
+        .getSystemService(android.os.PowerManager::class.java)
+    val useBlur = android.os.Build.VERSION.SDK_INT >= 31 && powerManager?.isPowerSaveMode != true
     val barBottomPadding = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
@@ -220,6 +239,7 @@ private fun MainPagerScreen(
                     0 -> HomePager(
                         onOpenEnabledFeatures = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
                         onOpenFeatures = { scope.launch { pagerState.animateScrollToPage(1) } },
+                        onOpenSection = onOpenSection,
                     )
                     1 -> FeaturesPager(onOpenCategory = onOpenCategory)
                     2 -> LogsPager()
@@ -248,7 +268,7 @@ private fun MainPagerScreen(
             onSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
             backdrop = backdrop,
             tabsCount = TAB_ITEMS.size,
-            isBlurEnabled = true,
+            isBlurEnabled = useBlur,
             // 与微信首页悬浮导航栏(ReplaceNavigationBar)宽度一致: 全宽-左右16dp
             fullWidth = true,
             colors = FloatingBottomBarDefaults.colors(

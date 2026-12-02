@@ -2528,28 +2528,32 @@ object WeMessageApi : ApiFeature(), IResolveDex {
     }
 
     /**
-     * Decode a voice message into the host app's private external directory.
-     *
-     * This is used by the in-WeChat speed player. The module process cannot read
-     * the host app's scoped-storage directory, so playback must stay in the host
-     * process; no public-storage permission is required.
+     * Decodes only a voice file already present on this device. The returned MP3
+     * is temporary and belongs to the in-WeChat playback dialog.
      */
     fun cacheVoiceForPlayback(msgSvrId: Long): String? {
         val encPath = queryImgPathByMsgSvrId(msgSvrId) ?: return null
         return runCatching {
-            val silkOriginalPath = getVoiceFullPath(encPath).asPath
-            val dir = (KnownPaths.moduleData / "voice_playback").createDirectories()
-            val silkPath = (dir / silkOriginalPath.name).also {
-                silkOriginalPath.copyTo(it, overwrite = true)
+            val silkPath = getVoiceFullPath(encPath).asPath
+            if (!silkPath.isRegularFile()) return null
+            val dir = (HostInfo.application.cacheDir.toPath() / "escareal-voice-playback").createDirectories()
+            val pcmPath = createTempFile(dir, "voice-", ".pcm")
+            try {
+                val mp3Path = createTempFile(dir, "voice-", ".mp3")
+                try {
+                    check(AudioUtils.silkToPcm(silkPath.absolutePathString(), pcmPath.absolutePathString()))
+                    check(AudioUtils.pcmToMp3(pcmPath.absolutePathString(), mp3Path.absolutePathString()))
+                    check(mp3Path.fileSize() > 0)
+                    mp3Path.absolutePathString()
+                } catch (error: Exception) {
+                    runCatching { mp3Path.deleteIfExists() }
+                    throw error
+                }
+            } finally {
+                runCatching { pcmPath.deleteIfExists() }
             }
-            val pcmPath = dir / (silkOriginalPath.nameWithoutExtension + ".pcm")
-            val mp3Path = dir / (silkOriginalPath.nameWithoutExtension + ".mp3")
-            AudioUtils.silkToPcm(silkPath.absolutePathString(), pcmPath.absolutePathString())
-            AudioUtils.pcmToMp3(pcmPath.absolutePathString(), mp3Path.absolutePathString())
-            pcmPath.deleteIfExists()
-            mp3Path.absolutePathString()
         }.onFailure {
-            WeLogger.e(TAG, "cacheVoiceForPlayback failed for msgSvrId=$msgSvrId", it)
+            WeLogger.w(TAG, "Voice playback decoding failed")
         }.getOrNull()
     }
 
