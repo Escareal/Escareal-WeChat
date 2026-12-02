@@ -13,6 +13,8 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.KeyStore
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -59,6 +61,7 @@ object MediaVaultStore {
         val size: Long,
         val trashed: Boolean,
         val objectFile: File,
+        val legacyEncryption: Boolean = false,
     )
 
     @Synchronized
@@ -70,9 +73,10 @@ object MediaVaultStore {
             Item(
                 id = obj.optString("id"),
                 displayName = obj.optString("name", "未命名"),
-                size = obj.optLong("size", 0),
+                size = file.length(),
                 trashed = obj.optBoolean("trashed", false),
                 objectFile = file,
+                legacyEncryption = runCatching { file.inputStream().use { it.read() == LEGACY_VERSION } }.getOrDefault(false),
             )
         }.filter { includeTrash || !it.trashed }
             .sortedByDescending { it.objectFile.lastModified() }
@@ -118,6 +122,40 @@ object MediaVaultStore {
         }
     }
 
+    /** Re-encrypts only the requested object; the old object stays intact until atomic replacement. */
+    @Synchronized
+    fun migrateLegacy(context: Context, item: Item) {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val file = objectFile(context, item.id) ?: error("媒体文件不存在")
+        require(file.length() <= 32 * MIB) { "文件超过安全迁移大小限制" }
+        val temp = File.createTempFile("vault-migration-", ".pending", file.parentFile)
+        try {
+            DataInputStream(file.inputStream().buffered()).use { encrypted ->
+                require(encrypted.read() == LEGACY_VERSION) { "文件已迁移或格式无效" }
+                val decrypt = readDecryptCipher(encrypted, LEGACY_VERSION)
+                val encrypt = Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, encryptionKey(AUTHENTICATED_VERSION))
+                }
+                val ciphertext = encrypted.readBytes()
+                val plaintext = decrypt.doFinal(ciphertext)
+                try {
+                    temp.outputStream().use { raw ->
+                        raw.write(AUTHENTICATED_VERSION)
+                        raw.write(encrypt.iv.size)
+                        raw.write(encrypt.iv)
+                        raw.write(encrypt.doFinal(plaintext))
+                        raw.fd.sync()
+                    }
+                } finally {
+                    plaintext.fill(0)
+                }
+            }
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+
     fun export(context: Context, item: Item, uri: Uri) {
         context.contentResolver.openOutputStream(uri, "w")?.use { output ->
             decryptToStream(item, output)
@@ -160,18 +198,21 @@ object MediaVaultStore {
         DataInputStream(item.objectFile.inputStream().buffered()).use { input ->
             val version = input.read()
             require(version == LEGACY_VERSION || version == AUTHENTICATED_VERSION) { "媒体文件头损坏" }
-            val ivLength = input.read()
-            require(ivLength in 12..32) { "媒体文件 IV 损坏" }
-            val iv = ByteArray(ivLength)
-            input.readFully(iv)
-            val store = KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }
-            val key = store.getKey(aliasFor(version), null) as? SecretKey ?: error("无法读取媒体空间密钥")
-            val cipher = Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            }
-            CipherInputStream(input, cipher).use { decrypted ->
+            CipherInputStream(input, readDecryptCipher(input, version)).use { decrypted ->
                 decrypted.copyTo(output, 128 * 1024)
             }
+        }
+    }
+
+    private fun readDecryptCipher(input: DataInputStream, version: Int): Cipher {
+        val ivLength = input.read()
+        require(ivLength in 12..32) { "媒体文件 IV 损坏" }
+        val iv = ByteArray(ivLength)
+        input.readFully(iv)
+        val store = KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }
+        val key = store.getKey(aliasFor(version), null) as? SecretKey ?: error("无法读取媒体空间密钥")
+        return Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         }
     }
 

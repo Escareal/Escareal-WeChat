@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.widget.Toast
+import android.view.Gravity
+import com.github.wekite.features.api.core.WeApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,6 +117,7 @@ object VoiceSpeedPlayback : SwitchFeature(), WeChatMessageContextMenuApi.IMenuIt
                                         talker = msg.talker,
                                         initialCreateTime = msg.createTime,
                                         initialMessageId = msg.id,
+                                        onDockChanged = { bottom -> window.setGravity(if (bottom) Gravity.BOTTOM else Gravity.CENTER) },
                                         onDismiss = onDismiss,
                                     )
                                 }
@@ -133,6 +136,7 @@ private fun VoicePlayerDialog(
     talker: String,
     initialCreateTime: Long,
     initialMessageId: Long,
+    onDockChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -140,6 +144,18 @@ private fun VoicePlayerDialog(
     var currentPath by remember { mutableStateOf(initialPath) }
     var currentCreateTime by remember { mutableLongStateOf(initialCreateTime) }
     var currentMessageId by remember { mutableLongStateOf(initialMessageId) }
+    val account = remember { runCatching { WeApi.selfWxId }.getOrNull().orEmpty() }
+    val history = remember(account) {
+        HostInfo.application.getSharedPreferences("escareal_voice_playback", Context.MODE_PRIVATE)
+    }
+    val historyKey = remember(account, talker) {
+        java.security.MessageDigest.getInstance("SHA-256").digest("$account\n$talker".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+    var playedIds by remember(historyKey) { mutableStateOf(history.getString(historyKey, null).orEmpty().split(',').mapNotNull(String::toLongOrNull)) }
+    var skipPlayed by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_skip_completed", false)) }
+    var bottomDock by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_dock_bottom", false)) }
+    LaunchedEffect(bottomDock) { onDockChanged(bottomDock) }
     var continuous by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_continuous", true)) }
     var resumeAfterInterruption by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_resume", true)) }
     val player = remember(currentPath) { MediaPlayer() }
@@ -210,6 +226,11 @@ private fun VoicePlayerDialog(
         player.setOnCompletionListener {
             playing = false
             position = duration
+            playedIds = (listOf(currentMessageId) + playedIds.filterNot { it == currentMessageId }).take(128)
+            if (account.isNotEmpty() && (history.contains(historyKey) || history.all.size < 128)) {
+                history.edit().putString(historyKey, playedIds.joinToString(",")).apply()
+            }
+            val skipIds = if (skipPlayed) playedIds.toSet() else emptySet()
             nextLookup?.cancel()
             audioManager?.abandonAudioFocusRequest(focusRequest)
             if (!continuous) return@setOnCompletionListener
@@ -217,7 +238,7 @@ private fun VoicePlayerDialog(
                 var decoded: String? = null
                 try {
                     val next = withContext(Dispatchers.IO) {
-                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime, currentMessageId)?.also { decoded = it.path }
+                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime, currentMessageId, skipIds::contains)?.also { decoded = it.path }
                     }
                     if (next != null && continuous) {
                         currentCreateTime = next.createTime
@@ -308,6 +329,17 @@ private fun VoicePlayerDialog(
                     })
                     Text("短暂中断后自动恢复")
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = skipPlayed, onCheckedChange = {
+                        skipPlayed = it
+                        WePrefs.putBool("voice_playback_skip_completed", it)
+                    })
+                    Text("续播时跳过本播放器已听完的语音")
+                }
+                TextButton(onClick = {
+                    bottomDock = !bottomDock
+                    WePrefs.putBool("voice_playback_dock_bottom", bottomDock)
+                }) { Text(if (bottomDock) "移到屏幕中部" else "移到屏幕底部") }
                 Button(enabled = ready, onClick = {
                     pausedByFocus = false
                     if (playing) {

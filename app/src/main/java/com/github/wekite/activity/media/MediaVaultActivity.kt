@@ -332,6 +332,22 @@ private fun VaultScreen(onLock: () -> Unit, onAuthExpired: () -> Unit) {
                             "${formatSize(item.size)} · ${item.id.take(8)}",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (item.legacyEncryption && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        withContext(Dispatchers.IO) { MediaVaultStore.migrateLegacy(context, item) }
+                                        message = "已升级为需身份认证的加密格式。"
+                                        refresh()
+                                    } catch (error: Exception) {
+                                        operationFailed("暂无法迁移。原文件已保留。迁移限 32 MiB 以内。", error)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }) { Text("升级旧加密格式") }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!item.trashed) {
                                 TextButton(

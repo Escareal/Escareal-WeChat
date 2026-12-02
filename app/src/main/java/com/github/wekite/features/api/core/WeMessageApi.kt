@@ -2512,7 +2512,12 @@ object WeMessageApi : ApiFeature(), IResolveDex {
      * Find and decode the next voice message in the same conversation.
      * Returns null at the end of the voice sequence or when the DB is not ready.
      */
-    fun nextVoicePlayback(talker: String, afterCreateTime: Long, afterMessageId: Long): NextVoice? {
+    fun nextVoicePlayback(
+        talker: String,
+        afterCreateTime: Long,
+        afterMessageId: Long,
+        skip: (Long) -> Boolean,
+    ): NextVoice? {
         if (!WeDatabaseApi.isReady || talker.isBlank()) return null
         val candidates = WeDatabaseApi.rawQuery(
             "SELECT msgSvrId,createTime,msgId FROM message WHERE talker=? AND type=34 AND msgSvrId<>0 " +
@@ -2524,6 +2529,7 @@ object WeMessageApi : ApiFeature(), IResolveDex {
             buildList { while (cursor.moveToNext()) add(Triple(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))) }
         }
         for ((serverId, createTime, messageId) in candidates) {
+            if (skip(messageId)) continue
             val path = cacheVoiceForPlayback(serverId) ?: continue
             return NextVoice(path, createTime, messageId)
         }

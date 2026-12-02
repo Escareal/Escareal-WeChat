@@ -1,5 +1,11 @@
 package com.github.wekite.features.items.chat
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
 import android.content.ContentValues
 import android.content.Context
 import android.os.Handler
@@ -80,6 +86,7 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
     @Volatile private var quiet = false
     @Volatile private var quietRooms = emptySet<String>()
     private var keepHistory by prefOption("group_keyword_keep_history", false)
+    private var systemNotification by prefOption("group_keyword_system_notification", false)
     @Volatile private var recordMatches = false
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val recentlySeen = LinkedHashSet<Pair<String, Long>>()
@@ -124,8 +131,35 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         if (notify || recordMatches) handler.post {
             if (!isEnabled) return@post
             if (recordMatches) saveMatch(room)
-            if (notify) showToast("群聊命中关键词")
+            if (notify) {
+                showToast("群聊命中关键词")
+                if (systemNotification) runCatching { notifySystem(room) }
+            }
         }
+    }
+
+    private fun notifySystem(room: String) {
+        val context = HostInfo.application
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val channelId = "escareal_keyword_matches"
+        if (manager.getNotificationChannel(channelId) == null) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "Escareal 群聊关键词", NotificationManager.IMPORTANCE_LOW))
+        }
+        val target = Intent().setClassName(context.packageName, "${context.packageName}.ui.chatting.ChattingUI")
+            .putExtra("Chat_User", room)
+        val action = PendingIntent.getActivity(context, 0, target, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify("escareal.keyword", 1, Notification.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("群聊命中关键词")
+            .setContentText("点击打开对应会话")
+            .setVisibility(Notification.VISIBILITY_SECRET)
+            .setContentIntent(action)
+            .setAutoCancel(true)
+            .build())
     }
 
     private fun historyStore() =
@@ -154,6 +188,7 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
             var input by remember { mutableStateOf(storedRules.sorted().joinToString("\n") { it.replace('\t', '｜') }) }
             var muteAll by remember { mutableStateOf(globalMute) }
             var saveHistory by remember { mutableStateOf(keepHistory) }
+            var notifySystemInput by remember { mutableStateOf(systemNotification) }
             var history by remember { mutableStateOf(matchHistory()) }
             var showHistory by remember { mutableStateOf(false) }
             var roomMuteInput by remember { mutableStateOf(mutedRooms.sorted().joinToString("\n")) }
@@ -172,6 +207,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("免打扰群聊 ID，每行一个") },
                         )
+                        TextButton({ notifySystemInput = !notifySystemInput }) { Text(if (notifySystemInput) "系统通知：开" else "系统通知：关") }
+                        Text("系统通知需要微信已获通知权限。通知不显示关键词或群名。")
                         TextButton({ saveHistory = !saveHistory }) { Text(if (saveHistory) "保存命中记录：开" else "保存命中记录：关") }
                         TextButton({ history = matchHistory(); showHistory = !showHistory }) {
                             Text(if (showHistory) "收起命中记录" else "查看最近七天命中记录")
@@ -216,6 +253,7 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             rules = parsed
                             globalMute = muteAll
                             keepHistory = saveHistory
+                            systemNotification = notifySystemInput
                             recordMatches = saveHistory
                             mutedRooms = mutes
                             quiet = muteAll
