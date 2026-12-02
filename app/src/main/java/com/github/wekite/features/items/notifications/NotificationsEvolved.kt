@@ -1332,6 +1332,13 @@ object NotificationsEvolved : ClickableFeature(), IResolveDex {
         pending.job.start()
     }
 
+    /** Current account only. Uses the same existing host avatar service; no module HTTP client. */
+    fun loadSettingsSelfAvatar(): Bitmap? = runCatching {
+        val self = WeApi.selfWxId
+        if (self.isBlank()) return@runCatching null
+        methodLoadNotificationAvatar.method.invoke(notificationAvatarLoader, HostInfo.application, self, "") as? Bitmap
+    }.getOrNull()
+
     private fun loadAvatarIcon(wxId: String): Icon? {
         if (wxId.isEmpty() || wxId == "system") return null
 

@@ -112,7 +112,7 @@ import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.Text as M3Text
 
 const val EXTRA_SHOW_UPDATES = "dev.escareal.wechat.SHOW_UPDATES"
-const val EXTRA_SHOW_MEDIA = "dev.escareal.wechat.SHOW_MEDIA"
+
 
 val LocalComponentActivity = staticCompositionLocalOf<ComponentActivity> { error("not provided") }
 
@@ -134,7 +134,13 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
                 ModuleTheme(darkTheme = dark) {
-                    SettingsRoot(onFinish = { finish() }, showUpdates = intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false))
+                    if (intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
+                        LiquidSettingsScene {
+                            MiuixListScaffold(title = "版本更新", navigationIcon = {
+                                top.yukonga.miuix.kmp.basic.TextButton(text = "返回", onClick = { finish() })
+                            }) { item { com.github.wekite.ui.content.liquid.LiquidGlassCard { UpdateSection(this@SettingsActivity) } } }
+                        }
+                    } else SettingsRoot(onFinish = { finish() }, showUpdates = false)
                 }
             }
         }
@@ -181,6 +187,7 @@ private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
 
     MiuixStackNavigator(stack = stack, onExitRoot = onFinish) { screen, push, pop ->
         LiquidSettingsScene {
+            if (!showUpdates && screen == SettingsNavTarget.Main) ProjectWelcomeDialog()
             when (screen) {
                 SettingsNavTarget.Main -> MainPagerScreen(
                     pagerState = pagerState,
@@ -245,13 +252,7 @@ private fun MainPagerScreen(
                 key = { it },
             ) { page ->
                 when (page) {
-                    0 -> HomePager(
-                        onOpenEnabledFeatures = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
-                        onOpenFeatures = { scope.launch { pagerState.animateScrollToPage(1) } },
-                        onOpenSection = onOpenSection,
-                    )
-                    1 -> FeaturesPager(onOpenCategory = onOpenCategory)
-                    2 -> LogsPager()
+                    0 -> FeaturesPager(onOpenCategory = onOpenCategory)
                     else -> SettingsPager(onOpenLicense = onOpenLicense)
                 }
             }
@@ -327,9 +328,7 @@ private fun MainPagerScreen(
 private data class NavItem(val label: String, val outlined: ImageVector, val filled: ImageVector)
 
 private val TAB_ITEMS = listOf(
-    NavItem("主页", MaterialSymbols.Outlined.Home, MaterialSymbols.OutlinedFilled.Home),
     NavItem("功能", MaterialSymbols.Outlined.Tune, MaterialSymbols.OutlinedFilled.Tune),
-    NavItem("日志", MaterialSymbols.Outlined.Article, MaterialSymbols.OutlinedFilled.Article),
     NavItem("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
 )
 
@@ -417,6 +416,10 @@ fun FeatureRow(
 
     fun toggle(requested: Boolean) {
         item as SwitchFeature
+        if (!com.github.wekite.loader.target.InstanceRuntime.enabled()) {
+            com.github.wekite.utils.android.showToast(context, "请先启用当前微信实例并自行重启微信")
+            return
+        }
         if (item.onBeforeToggle(requested, context)) {
             WePrefs.putBool(configKey, requested)
             item.isEnabled = requested

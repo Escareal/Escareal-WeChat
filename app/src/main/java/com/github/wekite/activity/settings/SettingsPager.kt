@@ -72,7 +72,6 @@ import com.github.wekite.BuildConfig
 import com.github.wekite.R
 import com.github.wekite.activity.MainActivity
 import com.github.wekite.activity.TransparentActivity
-import com.github.wekite.activity.media.MediaVaultActivity
 import com.github.wekite.constants.Preferences
 import com.github.wekite.dexkit.cache.DexCacheManager
 import com.github.wekite.features.api.core.WeApi
@@ -82,7 +81,6 @@ import com.github.wekite.features.api.update.UpdateDownloader
 import com.github.wekite.features.api.update.UpdateInfo
 import com.github.wekite.features.api.update.UpdateInstaller
 import com.github.wekite.features.items.chat.AntiMessageRecall
-import com.github.wekite.features.items.chat.VoiceSpeedPlayback
 import com.github.wekite.features.items.chat.GroupKeywordAlerts
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.content.MiuixSmallTitle
@@ -140,12 +138,9 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 
 enum class SettingsSection(val title: String, val summary: String, val icon: ImageVector) {
     Recall("消息防撤回", "撤回提示及额外提醒", MaterialSymbols.Outlined.Sync),
-    Voice("语音增强", "倍速、连续播放和中断恢复", MaterialSymbols.Outlined.Label),
     Friends("好友管理", "本机核对、标记和历史", MaterialSymbols.Outlined.Account_circle),
     Keywords("群聊关键词", "按群匹配和免打扰", MaterialSymbols.Outlined.Notifications),
-    Media("媒体空间", "身份验证、文件加密和回收站", MaterialSymbols.Outlined.Block),
     Appearance("外观与交互", "主题、颜色和玻璃模糊", MaterialSymbols.Outlined.Palette),
-    Privacy("隐私与性能", "数据访问、日志和配置", MaterialSymbols.Outlined.Frame_bug),
     Updates("版本更新", "检查渠道和校验安装包", MaterialSymbols.Outlined.Download),
     About("关于模块", "版本和开放源代码许可", MaterialSymbols.Outlined.License),
 }
@@ -172,13 +167,10 @@ fun SettingsPager(
         // Account info card — shown at top of Settings tab.
         item {
             Spacer(Modifier.height(12.dp))
-            ProfileCard()
+            AccountGlassCard()
+            InstanceSelectionCard()
         }
 
-        item {
-            Spacer(Modifier.height(12.dp))
-            ModuleStatusCard()
-        }
 
         }
 
@@ -197,7 +189,6 @@ fun SettingsPager(
 
         val feature = when (section) {
             SettingsSection.Recall -> AntiMessageRecall
-            SettingsSection.Voice -> VoiceSpeedPlayback
             SettingsSection.Keywords -> GroupKeywordAlerts
             else -> null
         }
@@ -216,40 +207,20 @@ fun SettingsPager(
             item { FriendStatusCard(context) }
         }
 
-        if (section == null || section == SettingsSection.Media) {
-            item {
-                LiquidGlassCard {
-                    PrefArrow(
-                        title = "加密媒体空间",
-                        summary = "本地 AES-GCM 加密；仅处理主动导入的文件",
-                        icon = MaterialSymbols.Outlined.Block,
-                        onClick = {
-                            if (context.packageName == BuildConfig.APPLICATION_ID) {
-                                context.startActivity(Intent(context, MediaVaultActivity::class.java))
-                            } else {
-                                openModuleActivity(context, EXTRA_SHOW_MEDIA)
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
         if (section == null || section == SettingsSection.Appearance) {
             // 界面
             item {
                 MiuixSmallTitle(text = "界面", modifier = Modifier.padding(top = 12.dp))
                 LiquidGlassCard {
                     ThemeSection()
-                    GlassBlurPreference()
                 }
             }
         }
 
-        if (section == null || section == SettingsSection.Privacy) {
+        if (section == null) {
             // 隐私授权
             item {
-                MiuixSmallTitle(text = "隐私授权", modifier = Modifier.padding(top = 12.dp))
+                MiuixSmallTitle(text = "数据访问保护", modifier = Modifier.padding(top = 12.dp))
                 LiquidGlassCard {
                     PrefSwitch(
                         key = Preferences.ALLOW_WECHAT_DB_ACCESS,
@@ -260,14 +231,14 @@ fun SettingsPager(
                     PrefSwitch(
                         key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
                         title = "允许核心消息读取",
-                        summary = "默认开启。供防撤回、语音、关键词、自动缓存和群聊免打扰等功能读取当前微信用户的消息表；关闭后相关功能会停用。仅当前用户，不上传。",
+                        summary = "默认开启。供防撤回、关键词、自动缓存和群聊免打扰等功能读取当前微信用户的消息表；关闭后相关功能会停用。仅当前用户，不上传。",
                         icon = MaterialSymbols.Outlined.Block,
                     )
                 }
             }
         }
 
-        if (section == null || section == SettingsSection.Privacy) {
+        if (section == null) {
             // 调试 (原「兼容」卡片已并入此处)
             item {
                 MiuixSmallTitle(text = "调试", modifier = Modifier.padding(top = 12.dp))
@@ -275,7 +246,7 @@ fun SettingsPager(
                     PrefSwitch(
                         key = Preferences.VERBOSE_LOG,
                         title = "详细日志",
-                        summary = "输出高频日志 (这可能会暴露你的隐私信息）",
+                        summary = "仅用于本地故障定位；保持关闭以减少写盘",
                         icon = MaterialSymbols.Outlined.Frame_bug,
                     )
                     PrefSwitch(
@@ -310,7 +281,7 @@ fun SettingsPager(
             }
         }
 
-        if (section == null || section == SettingsSection.Privacy) {
+        if (section == null) {
             // 配置
             item {
                 MiuixSmallTitle(text = "配置", modifier = Modifier.padding(top = 12.dp))
@@ -342,14 +313,6 @@ fun SettingsPager(
             item {
                 MiuixSmallTitle(text = "关于", modifier = Modifier.padding(top = 12.dp))
                 LiquidGlassCard {
-                    if (context.packageName != BuildConfig.APPLICATION_ID) {
-                        PrefArrow(
-                            title = "模块管理",
-                            summary = "查看注入状态与管理本模块组件",
-                            icon = MaterialSymbols.Outlined.Build_circle,
-                            onClick = { openModuleActivity(context) },
-                        )
-                    }
                     PrefArrow(
                         title = "版本",
                         summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.COMMIT_HASH}",
@@ -397,7 +360,7 @@ private fun openModuleActivity(context: ComponentActivity, destination: String? 
 }
 
 @Composable
-private fun UpdateSection(context: ComponentActivity) {
+internal fun UpdateSection(context: ComponentActivity) {
     if (context.packageName != BuildConfig.APPLICATION_ID) {
         BasicComponent(
             title = "检查更新",
@@ -611,84 +574,6 @@ private fun UpdateSection(context: ComponentActivity) {
 // ---------------------------------------------------------------------------
 //  Profile card — account info at the top of the Settings tab
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun ProfileCard() {
-    val wxId = remember { runCatching { WeApi.selfWxId }.getOrNull().orEmpty() }
-    val nickname by produceState("", wxId) {
-        if (wxId.isNotEmpty()) {
-            value = withContext(Dispatchers.IO) {
-                val db = com.github.wekite.features.api.core.WeDatabaseApi
-                if (db.isReady) {
-                    db.getSelfProfileField(com.github.wekite.features.api.core.models.SelfProfileField.NAME, "")
-                        ?.toString().orEmpty()
-                } else ""
-            }
-        }
-    }
-
-    LiquidGlassCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AvatarPlaceholder()
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = nickname.ifEmpty { wxId.ifEmpty { "—" } },
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                if (wxId.isNotEmpty()) {
-                    Text(
-                        text = wxId,
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(top = 2.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AvatarPlaceholder() {
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = MaterialSymbols.Outlined.Account_circle,
-            contentDescription = null,
-            modifier = Modifier.size(34.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-    }
-}
-
-@Composable
-private fun GlassBlurPreference() {
-    SwitchPreference(
-        title = "实时玻璃效果",
-        summary = "启用背景模糊和边缘折射。省电模式将简化玻璃效果。",
-        checked = ThemeSettings.glassBlur,
-        onCheckedChange = ThemeSettings::updateGlassBlur,
-    )
-}
 
 /** A miuix dropdown bound to an enum's entries. */
 @Composable

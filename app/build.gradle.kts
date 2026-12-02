@@ -231,7 +231,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.compose.runtime)
-    implementation(libs.androidx.biometric)
     implementation(libs.androidx.browser)
     implementation(libs.aboutlibraries.core)
     implementation(libs.aboutlibraries.compose.m3)

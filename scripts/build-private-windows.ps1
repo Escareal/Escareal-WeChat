@@ -76,7 +76,7 @@ function Stage-ZygiskAssets {
     foreach ($f in @("config.sh", "post-fs-data.sh", "service.sh", "action.sh", "uninstall.sh")) {
         Copy-Item -LiteralPath (Join-Path $tpl $f) -Destination (Join-Path $assets $f) -Force
     }
-    Copy-Item -LiteralPath (Join-Path $tpl "webroot") -Destination (Join-Path $assets "webroot") -Recurse -Force
+    # No separate WebUI: settings are available only from the native WeChat + menu.
 
     # Keep the embedded module.prop version in lockstep with the APK version.
     $versionsFile = Join-Path $project "gradle\libs.versions.toml"

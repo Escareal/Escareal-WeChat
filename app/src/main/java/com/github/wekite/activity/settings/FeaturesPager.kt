@@ -1,6 +1,10 @@
 package com.github.wekite.activity.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -158,25 +162,22 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
                 }
             }
         } else {
-            item {
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .fillMaxWidth()
-                ) {
-                    FEATURE_CATEGORIES.forEach { (name, icon) ->
-                        ArrowPreference(
-                            title = name,
-                            startAction = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    tint = MiuixTheme.colorScheme.onBackground,
-                                )
-                            },
-                            onClick = { onOpenCategory(name) },
-                        )
+            for (pair in FEATURE_CATEGORIES.chunked(2)) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for ((name, icon) in pair) {
+                            LiquidGlassCard(Modifier.weight(1f), onClick = { onOpenCategory(name) }) {
+                                Column(Modifier.padding(20.dp)) {
+                                    Icon(imageVector = icon, contentDescription = null,
+                                        modifier = Modifier.size(30.dp), tint = MiuixTheme.colorScheme.primary)
+                                    Spacer(Modifier.height(20.dp))
+                                    Text(name, fontSize = 16.sp)
+                                    val count = remember(name) { FeaturesProvider.ALL_HOOK_ITEMS.count { name in it.categories } }
+                                    Text("$count 项功能", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

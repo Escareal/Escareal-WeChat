@@ -6,7 +6,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:name=".application.ModuleApplication"
@@ -23,7 +22,8 @@
         <activity
             android:name=".activity.MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".activity.TransparentActivity"
@@ -47,11 +47,6 @@
 
         <activity
             android:name=".activity.settings.SettingsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
-
-        <activity
-            android:name=".activity.media.MediaVaultActivity"
             android:exported="false"
             android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
 

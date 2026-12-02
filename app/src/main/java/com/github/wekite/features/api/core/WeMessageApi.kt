@@ -2506,66 +2506,6 @@ object WeMessageApi : ApiFeature(), IResolveDex {
         return saveVoiceByEncPath(encPath)
     }
 
-    data class NextVoice(val path: String, val createTime: Long, val messageId: Long)
-
-    /**
-     * Find and decode the next voice message in the same conversation.
-     * Returns null at the end of the voice sequence or when the DB is not ready.
-     */
-    fun nextVoicePlayback(
-        talker: String,
-        afterCreateTime: Long,
-        afterMessageId: Long,
-        skip: (Long) -> Boolean,
-    ): NextVoice? {
-        if (!WeDatabaseApi.isReady || talker.isBlank()) return null
-        val candidates = WeDatabaseApi.rawQuery(
-            "SELECT msgSvrId,createTime,msgId FROM message WHERE talker=? AND type=34 AND msgSvrId<>0 " +
-                "AND (createTime>? OR (createTime=? AND msgId>?)) " +
-                "ORDER BY createTime ASC,msgId ASC LIMIT 12",
-            arrayOf(talker, afterCreateTime.toString(), afterCreateTime.toString(), afterMessageId.toString()),
-            coreMessageRead = true,
-        ).use { cursor ->
-            buildList { while (cursor.moveToNext()) add(Triple(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))) }
-        }
-        for ((serverId, createTime, messageId) in candidates) {
-            if (skip(messageId)) continue
-            val path = cacheVoiceForPlayback(serverId) ?: continue
-            return NextVoice(path, createTime, messageId)
-        }
-        return null
-    }
-
-    /**
-     * Decodes only a voice file already present on this device. The returned MP3
-     * is temporary and belongs to the in-WeChat playback dialog.
-     */
-    fun cacheVoiceForPlayback(msgSvrId: Long): String? {
-        val encPath = queryImgPathByMsgSvrId(msgSvrId) ?: return null
-        return runCatching {
-            val silkPath = getVoiceFullPath(encPath).asPath
-            if (!silkPath.isRegularFile()) return null
-            val dir = (HostInfo.application.cacheDir.toPath() / "escareal-voice-playback").createDirectories()
-            val pcmPath = createTempFile(dir, "voice-", ".pcm")
-            try {
-                val mp3Path = createTempFile(dir, "voice-", ".mp3")
-                try {
-                    check(AudioUtils.silkToPcm(silkPath.absolutePathString(), pcmPath.absolutePathString()))
-                    check(AudioUtils.pcmToMp3(pcmPath.absolutePathString(), mp3Path.absolutePathString()))
-                    check(mp3Path.fileSize() > 0)
-                    mp3Path.absolutePathString()
-                } catch (error: Exception) {
-                    runCatching { mp3Path.deleteIfExists() }
-                    throw error
-                }
-            } finally {
-                runCatching { pcmPath.deleteIfExists() }
-            }
-        }.onFailure {
-            WeLogger.w(TAG, "Voice playback decoding failed")
-        }.getOrNull()
-    }
-
     // ---- 文件缓存/下载 ----
 
     private data class AppAttachInfo(val status: Long, val offset: Long, val totalLen: Long, val fileFullPath: String?) {

@@ -25,7 +25,10 @@ object FeaturesLoader {
     private const val TAG = "FeaturesLoader"
 
     fun loadFeatures() {
-        val allFeatures = FeaturesProvider.ALL_HOOK_ITEMS
+        val enabled = com.github.wekite.loader.target.InstanceRuntime.enabled()
+        val allFeatures = FeaturesProvider.ALL_HOOK_ITEMS.filter {
+            enabled || it === WeSettingsInjector || it === com.github.wekite.features.api.ui.WeHomeScreenPopupMenuApi
+        }
         val allDexItems = allFeatures.filterIsInstance<IResolveDex>()
 
         val outdatedItems = DexCacheManager.getOutdatedItems(allDexItems)
@@ -46,7 +49,7 @@ object FeaturesLoader {
             allFeatures.forEach { feature ->
                 val isBroken = feature is IResolveDex && allBrokenItems.contains(feature)
 
-                if (isBroken && feature !is WeSettingsInjector) {
+                if (isBroken) {
                     WeLogger.w(TAG, "skipping ${feature.name} — incomplete cache, awaiting re-resolution")
                     return@forEach
                 }
@@ -54,10 +57,14 @@ object FeaturesLoader {
                 feature.startup()
             }
         }
+        if (TargetProcesses.isInMain && WeSettingsInjector.isActive &&
+            com.github.wekite.features.api.ui.WeHomeScreenPopupMenuApi.isActive) {
+            com.github.wekite.loader.target.InstanceRuntime.recordMenuReady()
+        }
         WeLogger.i(TAG, "loading all features took $elapsed")
 
         if (TargetProcesses.isInMain && Preferences.showStartupToast) {
-            showToast("WeKite 加载成功!")
+            showToast("Escareal WeChat 加载完成")
         }
     }
 

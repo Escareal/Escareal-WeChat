@@ -95,14 +95,6 @@ object ThemeSettings {
 
     var themeMode by mutableStateOf(AppThemeMode.fromName(WePrefs.getString(Preferences.THEME_MODE)))
         private set
-    var glassBlur by mutableStateOf(WePrefs.getBoolOrDef("settings_glass_blur", true))
-        private set
-
-    fun updateGlassBlur(value: Boolean) {
-        glassBlur = value
-        WePrefs.putBool("settings_glass_blur", value)
-    }
-
     var customColor by mutableStateOf(WePrefs.getBoolOrFalse(Preferences.THEME_CUSTOM_COLOR))
         private set
 
@@ -166,6 +158,6 @@ object ThemeSettings {
         WePrefs.putBool(Preferences.THEME_APPLY_TO_WECHAT, value)
     }
 
-    /** Default seed accent (WeChat green 0xFF07C160). */
-    const val DEFAULT_SEED_COLOR: Int = 0xFF07C160.toInt()
+    /** Default seed accent (WeChat green 0xFF79C8F0). */
+    const val DEFAULT_SEED_COLOR: Int = 0xFF79C8F0.toInt()
 }

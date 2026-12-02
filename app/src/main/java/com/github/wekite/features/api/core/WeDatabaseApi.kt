@@ -107,6 +107,18 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
             }
         }
 
+    /** Fixed local account fields for the user's own settings card; no SQL or permissions changed. */
+    fun getSettingsSelfProfile(): Pair<String, String> {
+        if (!isReady) return "" to ""
+        fun read(field: SelfProfileField): String = runCatching {
+            configStorage.reflekt().firstMethod {
+                parameters(Int::class, Any::class)
+                returnType = Any::class
+            }.invoke(field.code, "") as? String ?: ""
+        }.getOrDefault("")
+        return read(SelfProfileField.NAME) to read(SelfProfileField.CUSTOM_WXID)
+    }
+
     private object SqlStatements {
         // 基础字段 - 联系人查询常用字段
         const val CONTACT_FIELDS = """

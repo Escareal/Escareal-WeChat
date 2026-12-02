@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -50,16 +55,16 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
-    val useEffects = Build.VERSION.SDK_INT >= 31 && ThemeSettings.glassBlur && power?.isPowerSaveMode != true
+    val useEffects = Build.VERSION.SDK_INT >= 31 && power?.isPowerSaveMode != true
     val backdrop = if (useEffects) rememberLayerBackdrop() else null
 
     val base by animateColorAsState(
-        if (dark) Color(0xFF10151E) else Color(0xFFF1F5FB),
+        if (dark) Color(0xFF0B1622) else Color(0xFFEAF4FB),
         tween(260),
         label = "settingsGlassBackground",
     )
     val accent by animateColorAsState(
-        if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF2C9B9B) else Color(0xFF77DCD6),
+        if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF55A9D8) else Color(0xFF87CDF3),
         tween(260),
         label = "settingsGlassAccent",
     )
@@ -78,7 +83,7 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
                         radius = (radius * 0.62f).coerceAtLeast(1f),
                     )
                     val iris = Brush.radialGradient(
-                        listOf(Color(0xFF7976EB).copy(alpha = if (dark) 0.26f else 0.22f), Color.Transparent),
+                        listOf(Color(0xFFB7CBDD).copy(alpha = if (dark) 0.26f else 0.22f), Color.Transparent),
                         center = Offset(width * 0.94f, height * 0.40f),
                         radius = (radius * 0.66f).coerceAtLeast(1f),
                     )
@@ -92,6 +97,13 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
                         drawRect(mint)
                         drawRect(iris)
                         drawRect(lake)
+                        // Native ribbons provide real local detail for the refraction lens.
+                        repeat(5) { i ->
+                            val x = width * (0.1f + i * 0.22f)
+                            drawCircle(Color.White.copy(alpha = if (dark) 0.10f else 0.48f),
+                                radius = width * 0.36f, center = Offset(x, height * (0.12f + i * 0.19f)),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+                        }
                     }
                 },
         )
@@ -123,10 +135,10 @@ internal fun Modifier.settingsGlassSurface(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = {
-                        blur(14.dp.toPx(), 14.dp.toPx())
-                        lens(refractionHeight = 15.dp.toPx(), refractionAmount = 8.dp.toPx())
+                        blur(5.dp.toPx(), 5.dp.toPx())
+                        lens(refractionHeight = 22.dp.toPx(), refractionAmount = 14.dp.toPx(), depthEffect = true, chromaticAberration = 0.12f)
                     },
-                    onDrawSurface = { drawRect(tint.copy(alpha = if (dark) 0.76f else 0.55f)) },
+                    onDrawSurface = { drawRect(tint.copy(alpha = if (dark) 0.53f else 0.34f)) },
                 )
             } else {
                 Modifier.background(
@@ -149,21 +161,38 @@ fun LiquidGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val actionModifier = if (onClick == null) {
-        Modifier
-    } else {
-        val interaction = remember { MutableInteractionSource() }
-        val pressed by interaction.collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) 0.978f else 1f, spring(), label = "glassPress")
-        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-    }
+    var pressed by remember { mutableStateOf(false) }
+    var lightPoint by remember { mutableStateOf(Offset.Zero) }
+    val strength by animateFloatAsState(if (pressed) 1f else 0f, spring(), label = "glassLight")
+    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, spring(), label = "glassPress")
+    val interaction = remember { MutableInteractionSource() }
+    val actionModifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        pressed = event.changes.any { it.pressed }
+                        event.changes.firstOrNull { it.pressed }?.let { lightPoint = it.position }
+                    }
+                } finally { pressed = false }
+            }
+        }.then(if (onClick == null) Modifier else Modifier.clickable(
+            interactionSource = interaction, indication = null, onClick = onClick))
 
     Column(
         modifier = modifier.fillMaxWidth()
             .then(actionModifier)
             .shadow(5.dp, CardShape, clip = false)
-            .settingsGlassSurface(),
+            .settingsGlassSurface()
+            .drawWithContent {
+                drawContent()
+                if (strength > 0.001f) {
+                    drawRect(Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.25f * strength), Color.Transparent),
+                        center = lightPoint, radius = size.maxDimension.coerceAtLeast(1f)))
+                }
+            },
         content = content,
     )
 }
