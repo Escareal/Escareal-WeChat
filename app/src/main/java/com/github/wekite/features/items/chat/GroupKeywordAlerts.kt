@@ -1,6 +1,7 @@
 package com.github.wekite.features.items.chat
 
 import android.content.ContentValues
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,6 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.github.wekite.features.api.core.WeDatabaseListenerApi
+import com.github.wekite.features.api.core.WeApi
+import com.github.wekite.utils.HostInfo
+import com.github.wekite.utils.formatEpoch
 import com.github.wekite.features.api.ui.WeCurrentConversationApi
 import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.Feature
@@ -75,12 +79,15 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
     @Volatile private var rules = emptyMap<String, List<GroupKeywordRules.Rule>>()
     @Volatile private var quiet = false
     @Volatile private var quietRooms = emptySet<String>()
+    private var keepHistory by prefOption("group_keyword_keep_history", false)
+    @Volatile private var recordMatches = false
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val recentlySeen = LinkedHashSet<Pair<String, Long>>()
     private var lastAlert = -3_000L
 
     override fun onEnable() {
         rules = GroupKeywordRules.parse(storedRules)
+        recordMatches = keepHistory
         quiet = globalMute
         quietRooms = mutedRooms
         WeDatabaseListenerApi.removeListener(this)
@@ -105,20 +112,50 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         val text = values.getAsString("content") ?: return
         if (!GroupKeywordRules.matches(roomRules, text, onlyImportant = quiet || room in quietRooms)) return
 
-        synchronized(recentlySeen) {
+        val notify = synchronized(recentlySeen) {
             if (!recentlySeen.add(room to messageId)) return
             if (recentlySeen.size > 256) recentlySeen.remove(recentlySeen.first())
             val now = SystemClock.elapsedRealtime()
-            if (now - lastAlert < 3_000L) return
-            lastAlert = now
+            if (now - lastAlert < 3_000L) false else {
+                lastAlert = now
+                true
+            }
         }
-        handler.post { if (isEnabled) showToast("群聊命中关键词") }
+        if (notify || recordMatches) handler.post {
+            if (!isEnabled) return@post
+            if (recordMatches) saveMatch(room)
+            if (notify) showToast("群聊命中关键词")
+        }
+    }
+
+    private fun historyStore() =
+        HostInfo.application.getSharedPreferences("escareal_group_keyword_history", Context.MODE_PRIVATE)
+
+    private fun matchHistory(): List<Pair<String, Long>> {
+        val newest = System.currentTimeMillis()
+        val oldest = newest - 7 * 24 * 60 * 60 * 1000L
+        return historyStore().getString("matches", null).orEmpty().lineSequence().mapNotNull { entry ->
+            val room = entry.substringBefore('\t')
+            val time = entry.substringAfter('\t', "").toLongOrNull() ?: return@mapNotNull null
+            if (time in oldest..newest && GroupKeywordRules.validRoom(room)) room to time else null
+        }.take(100).toList()
+    }
+
+    private fun saveMatch(room: String) {
+        val now = System.currentTimeMillis()
+        val history = matchHistory()
+        if (history.any { (oldRoom, time) -> oldRoom == room && now - time < 3_000 }) return
+        val records = listOf(room to now) + history.take(99)
+        historyStore().edit().putString("matches", records.joinToString("\n") { (id, time) -> "$id\t$time" }).apply()
     }
 
     override fun onClick(context: ComponentActivity) {
         showComposeDialog(context) {
             var input by remember { mutableStateOf(storedRules.sorted().joinToString("\n") { it.replace('\t', '｜') }) }
             var muteAll by remember { mutableStateOf(globalMute) }
+            var saveHistory by remember { mutableStateOf(keepHistory) }
+            var history by remember { mutableStateOf(matchHistory()) }
+            var showHistory by remember { mutableStateOf(false) }
             var roomMuteInput by remember { mutableStateOf(mutedRooms.sorted().joinToString("\n")) }
             var error by remember { mutableStateOf(false) }
             val room = WeCurrentConversationApi.value.takeIf(GroupKeywordRules::validRoom)
@@ -135,6 +172,23 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("免打扰群聊 ID，每行一个") },
                         )
+                        TextButton({ saveHistory = !saveHistory }) { Text(if (saveHistory) "保存命中记录：开" else "保存命中记录：关") }
+                        TextButton({ history = matchHistory(); showHistory = !showHistory }) {
+                            Text(if (showHistory) "收起命中记录" else "查看最近七天命中记录")
+                        }
+                        if (showHistory) {
+                            if (history.isEmpty()) Text("没有命中记录")
+                            history.take(12).forEach { (roomId, time) ->
+                                TextButton({
+                                    runCatching { WeApi.openContact(context, roomId, WeApi.OpenContactDestination.CONVERSATION) }
+                                    onDismiss()
+                                }) { Text("${formatEpoch(time, true)} · $roomId") }
+                            }
+                            if (history.isNotEmpty()) TextButton({
+                                historyStore().edit().remove("matches").apply()
+                                history = emptyList()
+                            }) { Text("清空命中记录") }
+                        }
                         if (room != null) TextButton({
                             input = input.trimEnd().let { if (it.isEmpty()) "" else "$it\n" } + "$room｜包含｜"
                         }) { Text("添加当前群聊") }
@@ -161,6 +215,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             storedRules = lines
                             rules = parsed
                             globalMute = muteAll
+                            keepHistory = saveHistory
+                            recordMatches = saveHistory
                             mutedRooms = mutes
                             quiet = muteAll
                             quietRooms = mutes

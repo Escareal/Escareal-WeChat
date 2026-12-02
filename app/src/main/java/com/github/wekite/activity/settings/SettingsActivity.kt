@@ -79,6 +79,9 @@ import com.github.wekite.features.core.BaseFeature
 import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.preferences.WePrefs
+import com.github.wekite.ui.utils.theme.ThemeSettings
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.github.wekite.ui.content.FloatingBottomBar
 import com.github.wekite.ui.content.FloatingBottomBarDefaults
 import com.github.wekite.ui.content.FloatingBottomBarItem
@@ -215,10 +218,7 @@ private fun MainPagerScreen(
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
     val backdrop = rememberLayerBackdrop()
-    val powerManager = LocalComponentActivity.current
-        .getSystemService(android.os.PowerManager::class.java)
-    val useBlur = android.os.Build.VERSION.SDK_INT >= 31 && powerManager?.isPowerSaveMode != true &&
-        WePrefs.getBoolOrDef("settings_glass_blur", true)
+    val useBlur = settingsBlurEnabled()
     val barBottomPadding = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
@@ -229,7 +229,7 @@ private fun MainPagerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop),
+                .then(if (useBlur) Modifier.layerBackdrop(backdrop) else Modifier),
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -324,6 +324,12 @@ private val TAB_ITEMS = listOf(
     NavItem("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
 )
 
+@Composable
+private fun settingsBlurEnabled(): Boolean {
+    val powerManager = LocalComponentActivity.current.getSystemService(android.os.PowerManager::class.java)
+    return android.os.Build.VERSION.SDK_INT >= 31 && ThemeSettings.glassBlur && powerManager?.isPowerSaveMode != true
+}
+
 /** Bottom padding so scrollable content clears the floating bar. */
 val CONTENT_BOTTOM_INSET = 88.dp
 
@@ -340,7 +346,11 @@ fun MiuixListScaffold(
     val scrollBehavior = MiuixScrollBehavior()
     // Match KernelSU / InstallerX's miuix app bar blur path: textureBlur uses a fixed pixel
     // radius, avoiding the oversized dp->px blur that made section titles smear into blocks.
-    val barBackdrop = rememberMiuixBlurBackdrop()
+    val barBackdrop = rememberMiuixBlurBackdrop(enabled = settingsBlurEnabled())
+    val scheme = MiuixTheme.colorScheme
+    val backdrop = remember(scheme.primary) {
+        Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.08f), Color.Transparent))
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -357,6 +367,8 @@ fun MiuixListScaffold(
             modifier = Modifier
                 .fillMaxHeight()
                 .then(barBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
+                .background(scheme.background)
+                .background(backdrop)
                 .scrollEndHaptic()
                 .overScrollVertical()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)

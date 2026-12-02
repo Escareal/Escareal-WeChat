@@ -36,6 +36,14 @@ android {
     }
 
     val gitHash = getGitHash()
+    val publicReleaseRepo = providers.gradleProperty("escarealPublicReleaseRepository")
+        .orElse(providers.environmentVariable("ESCAREAL_PUBLIC_RELEASE_REPOSITORY")).orElse("").get()
+    require(publicReleaseRepo.isEmpty() || Regex("[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}").matches(publicReleaseRepo)) {
+        "escarealPublicReleaseRepository must be a public release owner/repository"
+    }
+    require(!publicReleaseRepo.equals("Escareal/-Escareal-WeChat", ignoreCase = true)) {
+        "Use a separate public Release repository."
+    }
 
     defaultConfig {
         applicationId = "dev.escareal.wechat"
@@ -55,6 +63,7 @@ android {
         }
 
         buildConfigField("String", "COMMIT_HASH", "\"${gitHash}\"")
+        buildConfigField("String", "PUBLIC_RELEASE_REPOSITORY", "\"${publicReleaseRepo}\"")
         buildConfigField("String", "TAG", "\"Escareal WeChat\"")
         buildConfigField("long", "BUILD_TIMESTAMP", "${System.currentTimeMillis()}L")
     }

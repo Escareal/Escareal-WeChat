@@ -1,6 +1,8 @@
 package com.github.wekite.features.api.update
 
 import org.json.JSONObject
+import com.github.wekite.BuildConfig
+import java.net.URI
 
 enum class UpdateChannel(val wireName: String, val displayName: String) {
     STABLE("stable", "稳定版"),
@@ -68,9 +70,18 @@ data class UpdateInfo(
 )
 
 object UpdateConfig {
-    // Anonymous release checks can only access visible releases.
-    const val REPO_OWNER = "Escareal"
-    const val REPO_NAME = "-Escareal-WeChat"
     const val MANIFEST_ASSET_NAME = "update-manifest.json"
-    const val API_ROOT = "https://api.github.com"
+    val publicRepository: String get() = BuildConfig.PUBLIC_RELEASE_REPOSITORY
+}
+
+internal object PublicReleaseAddress {
+    private val segment = Regex("[A-Za-z0-9._-]{1,150}")
+
+    fun matchesAsset(repository: String, tag: String, asset: String, rawUrl: String): Boolean {
+        if (!segment.matches(tag) || !segment.matches(asset) || tag in setOf(".", "..") || asset in setOf(".", "..")) return false
+        val url = runCatching { URI(rawUrl) }.getOrNull() ?: return false
+        return url.scheme.equals("https", ignoreCase = true) && url.host.equals("github.com", ignoreCase = true) &&
+            url.port in listOf(-1, 443) && url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
+            url.rawPath == "/$repository/releases/download/$tag/$asset"
+    }
 }

@@ -28,8 +28,9 @@ object GitHubReleaseClient {
 
     suspend fun findLatest(channel: UpdateChannel, currentVersionCode: Int): UpdateInfo? =
         withContext(Dispatchers.IO) {
-            val api = "${UpdateConfig.API_ROOT}/repos/${UpdateConfig.REPO_OWNER}/" +
-                "${UpdateConfig.REPO_NAME}/releases?per_page=30"
+            val repository = UpdateConfig.publicRepository
+            check(repository.isNotEmpty()) { "此版本尚未绑定公开发行仓库。" }
+            val api = "https://api.github.com/repos/$repository/releases?per_page=30"
             val releases = JSONArray(readText(api, "application/vnd.github+json"))
 
             var best: UpdateInfo? = null
@@ -42,7 +43,8 @@ object GitHubReleaseClient {
                 val assets = release.optJSONArray("assets") ?: continue
                 val manifestAsset = findManifestAsset(assets) ?: continue
                 val manifestUrl = manifestAsset.optString("browser_download_url")
-                if (manifestUrl.isBlank()) continue
+                val tag = release.optString("tag_name")
+                if (!PublicReleaseAddress.matchesAsset(repository, tag, UpdateConfig.MANIFEST_ASSET_NAME, manifestUrl)) continue
 
                 val manifest = try {
                     UpdateManifest.parse(readText(manifestUrl, "application/json"))
@@ -56,6 +58,7 @@ object GitHubReleaseClient {
 
                 if (manifest.tagName != release.optString("tag_name")) continue
                 val apkUrl = findApkAsset(assets, manifest.apkAssetName) ?: continue
+                if (!PublicReleaseAddress.matchesAsset(repository, tag, manifest.apkAssetName, apkUrl)) continue
 
                 if (manifest.channel != channel.wireName) continue
                 if (manifest.versionCode <= currentVersionCode) continue

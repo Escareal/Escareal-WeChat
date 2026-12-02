@@ -95,6 +95,14 @@ object ThemeSettings {
 
     var themeMode by mutableStateOf(AppThemeMode.fromName(WePrefs.getString(Preferences.THEME_MODE)))
         private set
+    var glassBlur by mutableStateOf(WePrefs.getBoolOrDef("settings_glass_blur", true))
+        private set
+
+    fun updateGlassBlur(value: Boolean) {
+        glassBlur = value
+        WePrefs.putBool("settings_glass_blur", value)
+    }
+
     var customColor by mutableStateOf(WePrefs.getBoolOrFalse(Preferences.THEME_CUSTOM_COLOR))
         private set
 

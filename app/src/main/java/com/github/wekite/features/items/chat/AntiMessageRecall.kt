@@ -44,6 +44,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
     private var extraNotice by prefOption("recall_extra_notice", false)
+    private var markerMode by prefOption("recall_notice_marker", 0)
     private val noticeHandler by lazy { Handler(Looper.getMainLooper()) }
     private var pattern by prefOption("recall_pattern", $$"「$sender」尝试撤回上一条消息 (已阻止)")
     private var timeFormat by prefOption("recall_time_format", DEFAULT_TIME_FORMAT)
@@ -97,6 +98,11 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                         else -> match.value
                     }
                 }
+                val markedNotice = when (markerMode) {
+                    1 -> "↶ $interceptNotice"
+                    2 -> "〔撤回〕 $interceptNotice"
+                    else -> interceptNotice
+                }
                 val firstNotice = synchronized(recentRecalls) {
                     recentRecalls.add(recall).also {
                         if (recentRecalls.size > 256) recentRecalls.remove(recentRecalls.first())
@@ -105,7 +111,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                 if (firstNotice) {
                     try {
                         WeMessageApi.createSimpleMsgInfoAndInsert(
-                            MessageType.SYSTEM.code, session, interceptNotice, createTime + 1, afterMsgId = msgId,
+                            MessageType.SYSTEM.code, session, markedNotice, createTime + 1, afterMsgId = msgId,
                         )
                     } catch (error: Exception) {
                         synchronized(recentRecalls) { recentRecalls.remove(recall) }
@@ -127,6 +133,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
         showComposeDialog(context) {
             var recallOutgoingInput by remember { mutableStateOf(recallOutgoing) }
             var extraNoticeInput by remember { mutableStateOf(extraNotice) }
+            var markerInput by remember { mutableStateOf(markerMode.coerceIn(0, 2)) }
             var patternInput by remember { mutableStateOf(pattern) }
             var timeFormatInput by remember { mutableStateOf(timeFormat) }
             AlertDialogContent(
@@ -153,6 +160,10 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                             supportingContent = { Text("提示仅显示保留了一条消息，不带正文") },
                         )
 
+                        TextButton({ markerInput = (markerInput + 1) % 3 }) {
+                            Text("撤回标记：" + listOf("文字", "箭头", "括号标签")[markerInput])
+                        }
+
                         TextField(
                             label = { Text("提示格式") },
                             supportingText = { Text($$"可使用占位符 $sender, $sendTime, $recallTime, $content") },
@@ -177,6 +188,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                         if (!isValidTimeFormat(timeFormatInput)) return@Button
                         recallOutgoing = recallOutgoingInput
                         extraNotice = extraNoticeInput
+                        markerMode = markerInput
                         pattern = patternInput
                         timeFormat = timeFormatInput
                         onDismiss()

@@ -139,16 +139,16 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 //  Page 2 — Settings
 // ---------------------------------------------------------------------------
 
-enum class SettingsSection(val title: String) {
-    Recall("消息防撤回"),
-    Voice("语音增强"),
-    Friends("好友管理"),
-    Keywords("群聊关键词"),
-    Media("媒体空间"),
-    Appearance("外观与交互"),
-    Privacy("隐私与性能"),
-    Updates("版本更新"),
-    About("关于模块"),
+enum class SettingsSection(val title: String, val summary: String, val icon: ImageVector) {
+    Recall("消息防撤回", "撤回提示及额外提醒", MaterialSymbols.Outlined.Sync),
+    Voice("语音增强", "倍速、连续播放和中断恢复", MaterialSymbols.Outlined.Label),
+    Friends("好友管理", "本机核对、标记和历史", MaterialSymbols.Outlined.Account_circle),
+    Keywords("群聊关键词", "按群匹配和免打扰", MaterialSymbols.Outlined.Notifications),
+    Media("媒体空间", "身份验证、文件加密和回收站", MaterialSymbols.Outlined.Block),
+    Appearance("外观与交互", "主题、颜色和玻璃模糊", MaterialSymbols.Outlined.Palette),
+    Privacy("隐私与性能", "数据访问、日志和配置", MaterialSymbols.Outlined.Frame_bug),
+    Updates("版本更新", "检查渠道和校验安装包", MaterialSymbols.Outlined.Download),
+    About("关于模块", "版本和开放源代码许可", MaterialSymbols.Outlined.License),
 }
 
 @Composable
@@ -181,6 +181,19 @@ fun SettingsPager(
             ModuleStatusCard()
         }
 
+        }
+
+        if (section != null) {
+            item {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PrefIcon(section.icon)
+                    Text(section.summary, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+            }
         }
 
         val feature = when (section) {
@@ -659,15 +672,11 @@ private fun AvatarPlaceholder() {
 
 @Composable
 private fun GlassBlurPreference() {
-    var enabled by remember { mutableStateOf(WePrefs.getBoolOrDef("settings_glass_blur", true)) }
     SwitchPreference(
-        title = "设置导航玻璃模糊",
-        summary = "关闭可降低设置页图形开销。省电模式自动关闭。返回首页生效。",
-        checked = enabled,
-        onCheckedChange = {
-            enabled = it
-            WePrefs.putBool("settings_glass_blur", it)
-        },
+        title = "设置界面玻璃模糊",
+        summary = "关闭可降低设置页图形开销。省电模式自动关闭。",
+        checked = ThemeSettings.glassBlur,
+        onCheckedChange = ThemeSettings::updateGlassBlur,
     )
 }
 

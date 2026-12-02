@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,9 @@ import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.android.Intent
 import com.github.wekite.utils.formatEpoch
+import com.github.wekite.ui.utils.theme.ThemeSettings
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -118,12 +120,18 @@ fun HomePager(
                     onOpenFeatures = onOpenFeatures
                 )
                 SystemInfoCard()
-                com.github.wekite.ui.content.liquid.LiquidGlassCard {
-                    SettingsSection.entries.forEach { section ->
-                        top.yukonga.miuix.kmp.preference.ArrowPreference(
-                            title = section.title,
-                            onClick = { onOpenSection(section) },
-                        )
+                SettingsSection.entries.chunked(5).forEach { sections ->
+                    LiquidGlassCard {
+                        sections.forEach { section ->
+                            ArrowPreference(
+                                title = section.title,
+                                summary = section.summary,
+                                startAction = {
+                                    Icon(section.icon, null, Modifier.size(22.dp), tint = MiuixTheme.colorScheme.primary)
+                                },
+                                onClick = { onOpenSection(section) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(CONTENT_BOTTOM_INSET))
@@ -139,7 +147,7 @@ private fun StatusRow(
     onOpenEnabledFeatures: () -> Unit,
     onOpenFeatures: () -> Unit,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = ThemeSettings.themeMode.resolve()
     val context = LocalContext.current
     Row(
         modifier = Modifier
@@ -187,7 +195,7 @@ private fun StatusRow(
                         .fillMaxSize()
                         .padding(16.dp)
                 ) {
-                    Text(text = "模块已激活", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = if (HostInfo.isModule) "独立应用" else "模块已加载", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(2.dp))
                     Text(text = BuildConfig.VERSION_NAME, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
@@ -252,7 +260,10 @@ private fun SystemInfoCard() {
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            InfoText("微信版本", "${HostInfo.versionName} (${HostInfo.versionCode})")
+            if (!HostInfo.isModule) {
+                InfoText("微信版本", "${HostInfo.versionName} (${HostInfo.versionCode})")
+                InfoText("当前空间", if (HostInfo.userId == 0) "主微信" else "分身微信（用户 ${HostInfo.userId}）")
+            }
             InfoText("模块版本", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             InfoText("构建时间", formatEpoch(BuildConfig.BUILD_TIMESTAMP, true))
             InfoText("设备型号", "${Build.MANUFACTURER} ${Build.MODEL}")
@@ -260,6 +271,10 @@ private fun SystemInfoCard() {
             InfoText(
                 title = "加载环境",
                 content = buildString {
+                    if (HostInfo.isModule) {
+                        append("在微信内打开设置可查看实际加载状态。")
+                        return@buildString
+                    }
                     append("当前加载器：${StartupInfo.loaderService.loaderName}")
                     append("\n当前 Hook 桥接：")
                     append(StartupInfo.hookBridge?.hookBridgeName ?: "未提供")
