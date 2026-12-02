@@ -2,6 +2,7 @@ package com.github.wekite.activity.media
 
 import android.app.KeyguardManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -57,6 +58,7 @@ import java.text.DecimalFormat
 class MediaVaultActivity : FragmentActivity() {
     private var unlocked by mutableStateOf(false)
     private var backgroundedAt = 0L
+    private var authenticatedAt = 0L
     private var authenticationInProgress by mutableStateOf(false)
     private var authenticationMessage by mutableStateOf<String?>(null)
 
@@ -67,7 +69,10 @@ class MediaVaultActivity : FragmentActivity() {
         setContent {
             ModuleTheme {
                 if (unlocked) {
-                    VaultScreen(onLock = { unlocked = false })
+                    VaultScreen(onLock = { unlocked = false }, onAuthExpired = {
+                        authenticationMessage = "验证已过期，请重新解锁后重试。"
+                        unlocked = false
+                    })
                 } else {
                     Column(
                         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
@@ -88,7 +93,9 @@ class MediaVaultActivity : FragmentActivity() {
         super.onStart()
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (unlocked && backgroundedAt != 0L &&
-            (SystemClock.elapsedRealtime() - backgroundedAt >= 120_000L || keyguard?.isDeviceLocked == true)) {
+            (SystemClock.elapsedRealtime() - backgroundedAt >= 120_000L ||
+                SystemClock.elapsedRealtime() - authenticatedAt >= MediaVaultStore.AUTH_VALIDITY_SECONDS * 1000L ||
+                keyguard?.isDeviceLocked == true)) {
             unlocked = false
         }
         backgroundedAt = 0L
@@ -100,8 +107,10 @@ class MediaVaultActivity : FragmentActivity() {
     }
 
     private fun authenticate() {
-        val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val biometric = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        } else BiometricManager.Authenticators.BIOMETRIC_WEAK
+        val allowed = biometric or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (BiometricManager.from(this).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
             authenticationMessage = "当前无法验证身份。请检查系统锁屏或生物识别设置。"
             return
@@ -114,6 +123,7 @@ class MediaVaultActivity : FragmentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     authenticationInProgress = false
+                    authenticatedAt = SystemClock.elapsedRealtime()
                     unlocked = true
                 }
 
@@ -135,7 +145,7 @@ class MediaVaultActivity : FragmentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun VaultScreen(onLock: () -> Unit) {
+private fun VaultScreen(onLock: () -> Unit, onAuthExpired: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf(emptyList<MediaVaultStore.Item>()) }
@@ -167,6 +177,12 @@ private fun VaultScreen(onLock: () -> Unit) {
 
     LaunchedEffect(Unit) { refresh() }
 
+    fun operationFailed(label: String, error: Throwable) {
+        if (error is CancellationException) throw error
+        if (error is android.security.keystore.UserNotAuthenticatedException) onAuthExpired()
+        else message = label
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -181,7 +197,7 @@ private fun VaultScreen(onLock: () -> Unit) {
             }.onSuccess {
                 message = "已加密导入"
                 refresh()
-            }.onFailure { message = "导入失败：${it.message}" }
+            }.onFailure { operationFailed("导入失败。请检查文件权限及可用空间。", it) }
             busy = false
         }
     }
@@ -197,7 +213,7 @@ private fun VaultScreen(onLock: () -> Unit) {
             runCatching {
                 withContext(Dispatchers.IO) { MediaVaultStore.export(context, item, uri) }
             }.onSuccess { message = "已导出" }
-                .onFailure { message = "导出失败：${it.message}" }
+                .onFailure { operationFailed("导出失败。请检查文件是否完整及目标位置是否可写。", it) }
             busy = false
         }
     }
@@ -217,7 +233,7 @@ private fun VaultScreen(onLock: () -> Unit) {
                     )
                 }
             }.onSuccess { message = "已导出 ZIP。导出文件未经媒体空间加密。" }
-                .onFailure { message = "批量导出失败：${it.message}" }
+                .onFailure { operationFailed("批量导出失败。请检查文件及目标位置。", it) }
             busy = false
         }
     }

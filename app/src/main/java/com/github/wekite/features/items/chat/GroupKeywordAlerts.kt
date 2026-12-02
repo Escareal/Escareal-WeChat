@@ -30,20 +30,35 @@ internal object GroupKeywordRules {
     const val MAX_RULES = 64
     fun validRoom(value: String): Boolean = roomId.matches(value)
 
-    fun parse(lines: Set<String>): Map<String, List<Pair<Boolean, String>>> =
+    data class Rule(val text: String, val mode: String, val important: Boolean, val expression: Regex?)
+
+    fun parse(lines: Set<String>): Map<String, List<Rule>> =
         lines.asSequence().take(MAX_RULES).mapNotNull { line ->
             val parts = line.split('\t', limit = 3)
-            if (parts.size != 3 || !validRoom(parts[0]) ||
-                parts[1] !in setOf("包含", "完全") || parts[2].length !in 1..64 ||
+            if (parts.size != 3 || !validRoom(parts[0]) || parts[2].length !in 1..64 ||
                 parts[2].any(Char::isISOControl)) return@mapNotNull null
-            parts[0] to ((parts[1] == "完全") to parts[2])
+            val important = parts[1].startsWith("重要")
+            val mode = parts[1].removePrefix("重要")
+            if (mode !in setOf("包含", "完全", "正则")) return@mapNotNull null
+            val expression = if (mode == "正则") safeExpression(parts[2]) ?: return@mapNotNull null else null
+            parts[0] to Rule(parts[2], mode, important, expression)
         }.groupBy({ it.first }, { it.second })
 
-    fun matches(rules: List<Pair<Boolean, String>>, raw: String): Boolean {
+    private fun safeExpression(value: String): Regex? {
+        // This subset has no groups, alternation, escapes or nested repeats.
+        if (value.any { it in "(){}|\\&" } || value.count { it in "*+?" } > 1) return null
+        return runCatching { Regex(value, RegexOption.IGNORE_CASE) }.getOrNull()
+    }
+
+    fun matches(rules: List<Rule>, raw: String, onlyImportant: Boolean = false): Boolean {
         val text = raw.substringAfter(":\n").take(4096).trim()
-        return rules.any { (exact, keyword) ->
-            if (exact) text.equals(keyword, ignoreCase = true)
-            else text.contains(keyword, ignoreCase = true)
+        return rules.any { rule ->
+            if (onlyImportant && !rule.important) return@any false
+            when (rule.mode) {
+                "完全" -> text.equals(rule.text, ignoreCase = true)
+                "正则" -> text.length <= 1024 && rule.expression?.matches(text) == true
+                else -> text.contains(rule.text, ignoreCase = true)
+            }
         }
     }
 }
@@ -55,13 +70,19 @@ internal object GroupKeywordRules {
 )
 object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertListener {
     private var storedRules by prefOption("group_keyword_alert_rules_v1", emptySet<String>())
-    @Volatile private var rules = emptyMap<String, List<Pair<Boolean, String>>>()
+    private var globalMute by prefOption("group_keyword_global_mute", false)
+    private var mutedRooms by prefOption("group_keyword_muted_rooms", emptySet<String>())
+    @Volatile private var rules = emptyMap<String, List<GroupKeywordRules.Rule>>()
+    @Volatile private var quiet = false
+    @Volatile private var quietRooms = emptySet<String>()
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val recentlySeen = LinkedHashSet<Pair<String, Long>>()
     private var lastAlert = -3_000L
 
     override fun onEnable() {
         rules = GroupKeywordRules.parse(storedRules)
+        quiet = globalMute
+        quietRooms = mutedRooms
         WeDatabaseListenerApi.removeListener(this)
         WeDatabaseListenerApi.addListener(this)
     }
@@ -82,7 +103,7 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         val messageId = values.getAsLong("msgSvrId")?.takeIf { it > 0 }
             ?: values.getAsLong("msgId")?.takeIf { it > 0 } ?: return
         val text = values.getAsString("content") ?: return
-        if (!GroupKeywordRules.matches(roomRules, text)) return
+        if (!GroupKeywordRules.matches(roomRules, text, onlyImportant = quiet || room in quietRooms)) return
 
         synchronized(recentlySeen) {
             if (!recentlySeen.add(room to messageId)) return
@@ -97,13 +118,23 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
     override fun onClick(context: ComponentActivity) {
         showComposeDialog(context) {
             var input by remember { mutableStateOf(storedRules.sorted().joinToString("\n") { it.replace('\t', '｜') }) }
+            var muteAll by remember { mutableStateOf(globalMute) }
+            var roomMuteInput by remember { mutableStateOf(mutedRooms.sorted().joinToString("\n")) }
             var error by remember { mutableStateOf(false) }
             val room = WeCurrentConversationApi.value.takeIf(GroupKeywordRules::validRoom)
             AlertDialogContent(
                 title = { Text("群聊关键词规则") },
                 text = {
                     DefaultColumn {
-                        Text("每行一条：群聊 ID｜包含｜关键词，或群聊 ID｜完全｜关键词。当前版本仅提供本机简短提醒。")
+                        Text("规则每行一条：群聊 ID｜包含、完全或正则｜关键词。在模式前加「重要」可穿透免打扰。")
+                        Text("正则匹配整条消息，支持字符类及单个量词。")
+                        TextButton({ muteAll = !muteAll }) { Text(if (muteAll) "全局免打扰：已启用" else "全局免打扰：已关闭") }
+                        TextField(
+                            value = roomMuteInput,
+                            onValueChange = { if (it.length <= 7_000) { roomMuteInput = it; error = false } },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("免打扰群聊 ID，每行一个") },
+                        )
                         if (room != null) TextButton({
                             input = input.trimEnd().let { if (it.isEmpty()) "" else "$it\n" } + "$room｜包含｜"
                         }) { Text("添加当前群聊") }
@@ -114,7 +145,7 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             label = { Text("群聊规则") },
                             isError = error,
                         )
-                        if (error) Text("规则格式有误，最多 64 条，每个关键词最多 64 字符。")
+                        if (error) Text("规则或免打扰群聊格式有误，各最多 64 条，关键词最多 64 字符。")
                     }
                 },
                 dismissButton = { TextButton(onDismiss) { Text("取消") } },
@@ -123,10 +154,16 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                         val lines = input.lineSequence().map(String::trim).filter(String::isNotEmpty)
                             .map { it.replace('｜', '\t') }.toSet()
                         val parsed = GroupKeywordRules.parse(lines)
-                        error = lines.size != parsed.values.sumOf { it.size }
+                        val mutes = roomMuteInput.lineSequence().map(String::trim).filter(String::isNotEmpty).toSet()
+                        error = lines.size != parsed.values.sumOf { it.size } ||
+                            mutes.size > GroupKeywordRules.MAX_RULES || mutes.any { !GroupKeywordRules.validRoom(it) }
                         if (!error) {
                             storedRules = lines
                             rules = parsed
+                            globalMute = muteAll
+                            mutedRooms = mutes
+                            quiet = muteAll
+                            quietRooms = mutes
                             onDismiss()
                         }
                     }) { Text("保存") }

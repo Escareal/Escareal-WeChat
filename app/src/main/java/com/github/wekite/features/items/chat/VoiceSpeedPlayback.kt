@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,6 +114,7 @@ object VoiceSpeedPlayback : SwitchFeature(), WeChatMessageContextMenuApi.IMenuIt
                                         initialPath = path,
                                         talker = msg.talker,
                                         initialCreateTime = msg.createTime,
+                                        initialMessageId = msg.id,
                                         onDismiss = onDismiss,
                                     )
                                 }
@@ -130,12 +132,16 @@ private fun VoicePlayerDialog(
     initialPath: String,
     talker: String,
     initialCreateTime: Long,
+    initialMessageId: Long,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var currentPath by remember { mutableStateOf(initialPath) }
     var currentCreateTime by remember { mutableLongStateOf(initialCreateTime) }
+    var currentMessageId by remember { mutableLongStateOf(initialMessageId) }
+    var continuous by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_continuous", true)) }
+    var resumeAfterInterruption by remember { mutableStateOf(WePrefs.getBoolOrDef("voice_playback_resume", true)) }
     val player = remember(currentPath) { MediaPlayer() }
     var playing by remember(player) { mutableStateOf(false) }
     var ready by remember(player) { mutableStateOf(false) }
@@ -170,7 +176,7 @@ private fun VoicePlayerDialog(
                 if (ready && !failed) {
                     when (change) {
                         AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                            pausedByFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && playing
+                            pausedByFocus = resumeAfterInterruption && change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && playing
                             if (playing) runCatching { player.pause() }
                             playing = false
                         }
@@ -206,14 +212,16 @@ private fun VoicePlayerDialog(
             position = duration
             nextLookup?.cancel()
             audioManager?.abandonAudioFocusRequest(focusRequest)
+            if (!continuous) return@setOnCompletionListener
             nextLookup = scope.launch {
                 var decoded: String? = null
                 try {
                     val next = withContext(Dispatchers.IO) {
-                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime)?.also { decoded = it.path }
+                        WeMessageApi.nextVoicePlayback(talker, currentCreateTime, currentMessageId)?.also { decoded = it.path }
                     }
-                    if (next != null) {
+                    if (next != null && continuous) {
                         currentCreateTime = next.createTime
+                        currentMessageId = next.messageId
                         currentPath = next.path
                         decoded = null
                     }
@@ -284,6 +292,21 @@ private fun VoicePlayerDialog(
                             Text("${"%.1f".format(value)}×")
                         }
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = continuous, onCheckedChange = {
+                        continuous = it
+                        WePrefs.putBool("voice_playback_continuous", it)
+                    })
+                    Text("同一会话连续播放")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = resumeAfterInterruption, onCheckedChange = {
+                        resumeAfterInterruption = it
+                        if (!it) pausedByFocus = false
+                        WePrefs.putBool("voice_playback_resume", it)
+                    })
+                    Text("短暂中断后自动恢复")
                 }
                 Button(enabled = ready, onClick = {
                     pausedByFocus = false

@@ -217,7 +217,8 @@ private fun MainPagerScreen(
     val backdrop = rememberLayerBackdrop()
     val powerManager = LocalComponentActivity.current
         .getSystemService(android.os.PowerManager::class.java)
-    val useBlur = android.os.Build.VERSION.SDK_INT >= 31 && powerManager?.isPowerSaveMode != true
+    val useBlur = android.os.Build.VERSION.SDK_INT >= 31 && powerManager?.isPowerSaveMode != true &&
+        WePrefs.getBoolOrDef("settings_glass_blur", true)
     val barBottomPadding = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(

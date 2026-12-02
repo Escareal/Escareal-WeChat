@@ -30,6 +30,9 @@ import com.github.wekite.ui.utils.showComposeDialog
 import com.github.wekite.utils.HookParam
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.formatEpoch
+import com.github.wekite.utils.android.showToast
+import android.os.Handler
+import android.os.Looper
 
 @Feature(name = "防撤回", categories = ["聊天"], description = "阻止撤回消息")
 object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener {
@@ -40,6 +43,8 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
     private val recentRecalls = linkedSetOf<Pair<String, Long>>()
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
+    private var extraNotice by prefOption("recall_extra_notice", false)
+    private val noticeHandler by lazy { Handler(Looper.getMainLooper()) }
     private var pattern by prefOption("recall_pattern", $$"「$sender」尝试撤回上一条消息 (已阻止)")
     private var timeFormat by prefOption("recall_time_format", DEFAULT_TIME_FORMAT)
 
@@ -51,6 +56,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
 
     override fun onDisable() {
         WeXmlParserApi.removeListener(this)
+        synchronized(recentRecalls) { recentRecalls.clear() }
     }
 
     private const val TYPE_KEY = $$".sysmsg.$type"
@@ -107,6 +113,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                     }
                 }
                 result[TYPE_KEY] = null
+                if (firstNotice && extraNotice) noticeHandler.post { if (isEnabled) showToast("已保留一条撤回消息") }
             }
         } catch (_: Exception) {
             WeLogger.w(TAG, "Unable to preserve a recalled message")
@@ -119,6 +126,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
     override fun onClick(context: ComponentActivity) {
         showComposeDialog(context) {
             var recallOutgoingInput by remember { mutableStateOf(recallOutgoing) }
+            var extraNoticeInput by remember { mutableStateOf(extraNotice) }
             var patternInput by remember { mutableStateOf(pattern) }
             var timeFormatInput by remember { mutableStateOf(timeFormat) }
             AlertDialogContent(
@@ -131,8 +139,18 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                             trailingContent = {
                                 Switch(checked = recallOutgoingInput, onCheckedChange = null, colors = dialogSwitchColors())
                             },
-                            supportingContent = { Text("是否对自己发出的消息也生效 (这个功能现在是坏的, 别用)") },
+                            supportingContent = { Text("实验选项。只处理本机解析到的撤回事件，其他设备的行为取决于微信。") },
                             headlineContent = { Text("防撤回自己的消息") },
+                        )
+
+                        ListItem(
+                            colors = dialogListItemColors(),
+                            modifier = Modifier.clickable { extraNoticeInput = !extraNoticeInput },
+                            trailingContent = {
+                                Switch(checked = extraNoticeInput, onCheckedChange = null, colors = dialogSwitchColors())
+                            },
+                            headlineContent = { Text("额外提醒") },
+                            supportingContent = { Text("提示仅显示保留了一条消息，不带正文") },
                         )
 
                         TextField(
@@ -158,6 +176,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                     Button({
                         if (!isValidTimeFormat(timeFormatInput)) return@Button
                         recallOutgoing = recallOutgoingInput
+                        extraNotice = extraNoticeInput
                         pattern = patternInput
                         timeFormat = timeFormatInput
                         onDismiss()

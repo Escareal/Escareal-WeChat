@@ -8,6 +8,19 @@ import org.junit.jupiter.api.Test
 
 class GroupKeywordRulesTest {
     @Test
+    fun mutedRoomsOnlyMatchImportantRulesAndUnsafeRegexIsRejected() {
+        val rules = GroupKeywordRules.parse(setOf(
+            "team@chatroom\t包含\t普通",
+            "team@chatroom\t重要正则\t事件[0-9]+",
+            "team@chatroom\t正则\t(a+)+",
+        )).getValue("team@chatroom")
+        assertEquals(2, rules.size)
+        assertFalse(GroupKeywordRules.matches(rules, "普通", onlyImportant = true))
+        assertTrue(GroupKeywordRules.matches(rules, "sender:\n事件123", onlyImportant = true))
+        assertFalse(GroupKeywordRules.matches(rules, "事件123之后", onlyImportant = true))
+    }
+
+    @Test
     fun matchModesRespectSenderHeaderAndRoom() {
         val rules = GroupKeywordRules.parse(setOf(
             "first@chatroom\t完全\tMeeting",

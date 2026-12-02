@@ -38,14 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import coil3.compose.AsyncImage
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Account_circle
 import com.composables.icons.materialsymbols.outlined.Arrow_back
@@ -237,6 +235,7 @@ fun SettingsPager(
                 MiuixSmallTitle(text = "界面", modifier = Modifier.padding(top = 12.dp))
                 LiquidGlassCard {
                     ThemeSection()
+                    GlassBlurPreference()
                 }
             }
         }
@@ -255,7 +254,7 @@ fun SettingsPager(
                     PrefSwitch(
                         key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
                         title = "允许核心消息读取",
-                        summary = "默认开启。仅供防撤回、自动缓存、加入群聊自动免打扰读取当前微信用户的消息表；关闭后这些已有功能会停止工作。仅当前用户，不上传。",
+                        summary = "默认开启。供防撤回、语音、关键词、自动缓存和群聊免打扰等功能读取当前微信用户的消息表；关闭后相关功能会停用。仅当前用户，不上传。",
                         icon = MaterialSymbols.Outlined.Block,
                     )
                 }
@@ -431,12 +430,15 @@ private fun UpdateSection(context: ComponentActivity) {
         state = UpdateUiState.Downloading(0, false)
         scope.launch {
             try {
+                var lastProgress = -1
                 val file = d.download(info) { done, total ->
+                    val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                    if (percent == lastProgress) return@download
+                    lastProgress = percent
                     context.runOnUiThread {
-                        val percent = if (total > 0) (done * 100 / total).toInt() else 0
                         if (downloader === d) {
                             val paused = (state as? UpdateUiState.Downloading)?.paused == true
-                            state = UpdateUiState.Downloading(percent.coerceIn(0, 100), paused)
+                            state = UpdateUiState.Downloading(percent, paused)
                         }
                     }
                 }
@@ -539,7 +541,7 @@ private fun UpdateSection(context: ComponentActivity) {
         is UpdateUiState.Ready -> {
             BasicComponent(
                 title = "APK 已校验",
-                summary = "SHA-256 与签名证书均匹配。点击安装后由 Android 系统安装器继续，需你手动确认。",
+                summary = "文件已核对 SHA-256 和签名。若系统要求安装授权，请授权后返回此页，再打开安装器确认。",
                 startAction = { PrefIcon(MaterialSymbols.Outlined.Build_circle) },
             )
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -589,20 +591,16 @@ private fun UpdateSection(context: ComponentActivity) {
 
 @Composable
 private fun ProfileCard() {
-    val wxId = remember { WeApi.selfWxId }
-
-    // WeChat identity — loaded once from the local DB; doesn't change mid-session.
-    data class WechatIdentity(val nickname: String, val avatarUrl: String)
-
-    val identity by produceState(WechatIdentity("", "")) {
-        withContext(Dispatchers.IO) {
-            val db = com.github.wekite.features.api.core.WeDatabaseApi
-            val nickname = if (db.isReady) {
-                db.getSelfProfileField(com.github.wekite.features.api.core.models.SelfProfileField.NAME, "")
-                    ?.toString().orEmpty()
-            } else ""
-            val avatarUrl = if (db.isReady && wxId.isNotEmpty()) db.getAvatarUrl(wxId) else ""
-            value = WechatIdentity(nickname, avatarUrl)
+    val wxId = remember { runCatching { WeApi.selfWxId }.getOrNull().orEmpty() }
+    val nickname by produceState("", wxId) {
+        if (wxId.isNotEmpty()) {
+            value = withContext(Dispatchers.IO) {
+                val db = com.github.wekite.features.api.core.WeDatabaseApi
+                if (db.isReady) {
+                    db.getSelfProfileField(com.github.wekite.features.api.core.models.SelfProfileField.NAME, "")
+                        ?.toString().orEmpty()
+                } else ""
+            }
         }
     }
 
@@ -613,24 +611,13 @@ private fun ProfileCard() {
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (identity.avatarUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = identity.avatarUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape),
-                )
-            } else {
-                AvatarPlaceholder()
-            }
+            AvatarPlaceholder()
 
             Spacer(Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = identity.nickname.ifEmpty { wxId.ifEmpty { "—" } },
+                    text = nickname.ifEmpty { wxId.ifEmpty { "—" } },
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                     maxLines = 1,
@@ -668,6 +655,20 @@ private fun AvatarPlaceholder() {
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
+}
+
+@Composable
+private fun GlassBlurPreference() {
+    var enabled by remember { mutableStateOf(WePrefs.getBoolOrDef("settings_glass_blur", true)) }
+    SwitchPreference(
+        title = "设置导航玻璃模糊",
+        summary = "关闭可降低设置页图形开销。省电模式自动关闭。返回首页生效。",
+        checked = enabled,
+        onCheckedChange = {
+            enabled = it
+            WePrefs.putBool("settings_glass_blur", it)
+        },
+    )
 }
 
 /** A miuix dropdown bound to an enum's entries. */

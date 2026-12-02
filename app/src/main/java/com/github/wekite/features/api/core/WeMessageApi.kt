@@ -2506,25 +2506,28 @@ object WeMessageApi : ApiFeature(), IResolveDex {
         return saveVoiceByEncPath(encPath)
     }
 
-    data class NextVoice(val path: String, val createTime: Long)
+    data class NextVoice(val path: String, val createTime: Long, val messageId: Long)
 
     /**
      * Find and decode the next voice message in the same conversation.
      * Returns null at the end of the voice sequence or when the DB is not ready.
      */
-    fun nextVoicePlayback(talker: String, afterCreateTime: Long): NextVoice? {
+    fun nextVoicePlayback(talker: String, afterCreateTime: Long, afterMessageId: Long): NextVoice? {
         if (!WeDatabaseApi.isReady || talker.isBlank()) return null
-        val cursor = WeDatabaseApi.rawQuery(
-            "SELECT msgSvrId,createTime FROM message " +
-                "WHERE talker=? AND type=34 AND createTime>? ORDER BY createTime ASC LIMIT 1",
-            arrayOf(talker, afterCreateTime.toString()),
+        val candidates = WeDatabaseApi.rawQuery(
+            "SELECT msgSvrId,createTime,msgId FROM message WHERE talker=? AND type=34 AND msgSvrId<>0 " +
+                "AND (createTime>? OR (createTime=? AND msgId>?)) " +
+                "ORDER BY createTime ASC,msgId ASC LIMIT 12",
+            arrayOf(talker, afterCreateTime.toString(), afterCreateTime.toString(), afterMessageId.toString()),
             coreMessageRead = true,
-        )
-        val row = cursor.use {
-            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null
-        } ?: return null
-        val path = cacheVoiceForPlayback(row.first) ?: return null
-        return NextVoice(path, row.second)
+        ).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(Triple(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))) }
+        }
+        for ((serverId, createTime, messageId) in candidates) {
+            val path = cacheVoiceForPlayback(serverId) ?: continue
+            return NextVoice(path, createTime, messageId)
+        }
+        return null
     }
 
     /**

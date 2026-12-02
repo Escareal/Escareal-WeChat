@@ -2,6 +2,7 @@ package com.github.wekite.features.api.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -28,10 +29,13 @@ import javax.crypto.spec.GCMParameterSpec
  */
 object MediaVaultStore {
 
-    private const val KEY_ALIAS = "wekit_media_vault_key"
+    private const val LEGACY_KEY_ALIAS = "wekit_media_vault_key"
+    private const val AUTHENTICATED_KEY_ALIAS = "escareal_media_vault_auth_v2"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
-    private const val HEADER_VERSION = 1
+    private const val LEGACY_VERSION = 1
+    private const val AUTHENTICATED_VERSION = 2
+    const val AUTH_VALIDITY_SECONDS = 300
     private const val MIB = 1024L * 1024L
     val capacityOptionsMiB = listOf(256, 512, 1024, 2048)
 
@@ -82,12 +86,15 @@ object MediaVaultStore {
         val file = File(dir, "$id.bin")
         val remaining = capacityMiB(context) * MIB - usedBytes(context)
         try {
-            val cipher = encryptCipher()
+            val version = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) AUTHENTICATED_VERSION else LEGACY_VERSION
+            val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.ENCRYPT_MODE, encryptionKey(version))
+            }
             val availablePlainBytes = remaining - 2 - cipher.iv.size - GCM_TAG_BITS / 8
             require(availablePlainBytes >= 0L) { "媒体空间容量不足" }
             context.contentResolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { raw ->
-                    raw.write(byteArrayOf(HEADER_VERSION.toByte()))
+                    raw.write(version)
                     raw.write(byteArrayOf(cipher.iv.size.toByte()))
                     raw.write(cipher.iv)
                     CipherOutputStream(raw, cipher).use { encrypted ->
@@ -152,12 +159,17 @@ object MediaVaultStore {
     private fun decryptToStream(item: Item, output: java.io.OutputStream) {
         DataInputStream(item.objectFile.inputStream().buffered()).use { input ->
             val version = input.read()
-            require(version == HEADER_VERSION) { "媒体文件头损坏" }
+            require(version == LEGACY_VERSION || version == AUTHENTICATED_VERSION) { "媒体文件头损坏" }
             val ivLength = input.read()
             require(ivLength in 12..32) { "媒体文件 IV 损坏" }
             val iv = ByteArray(ivLength)
             input.readFully(iv)
-            CipherInputStream(input, decryptCipher(iv)).use { decrypted ->
+            val store = KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }
+            val key = store.getKey(aliasFor(version), null) as? SecretKey ?: error("无法读取媒体空间密钥")
+            val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            }
+            CipherInputStream(input, cipher).use { decrypted ->
                 decrypted.copyTo(output, 128 * 1024)
             }
         }
@@ -244,31 +256,30 @@ object MediaVaultStore {
         return file.takeIf { it.isFile }
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun aliasFor(version: Int): String =
+        if (version == AUTHENTICATED_VERSION) AUTHENTICATED_KEY_ALIAS else LEGACY_KEY_ALIAS
+
+    private fun encryptionKey(version: Int): SecretKey {
+        val alias = aliasFor(version)
         val store = KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val spec = KeyGenParameterSpec.Builder(
+            alias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+
+        if (version == AUTHENTICATED_VERSION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            spec.setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(
+                    AUTH_VALIDITY_SECONDS,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
+                )
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
+        generator.init(spec.build())
         return generator.generateKey()
     }
-
-    private fun encryptCipher(): Cipher =
-        Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        }
-
-    private fun decryptCipher(iv: ByteArray): Cipher =
-        Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        }
 
 }

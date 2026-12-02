@@ -44,6 +44,7 @@ class UpdateDownloader(private val context: Context) {
         info: UpdateInfo,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        if (cancelled) throw CancellationException("更新下载已取消")
         val manifest = info.manifest
         require(context.packageName == BuildConfig.APPLICATION_ID) { "只能在独立应用下载更新" }
         require(manifest.versionCode > BuildConfig.VERSION_CODE) { "不能下载相同或更旧的版本" }
@@ -54,10 +55,14 @@ class UpdateDownloader(private val context: Context) {
 
         if (target.isFile && sha256(target) == manifest.apkSha256) {
             verifyApk(target, manifest)
+            ensureActive()
+            if (cancelled) throw CancellationException("更新下载已取消")
             return@withContext target
         }
         if (part.isFile && part.length() in 1L..MAX_APK_BYTES && sha256(part) == manifest.apkSha256) {
             verifyApk(part, manifest)
+            ensureActive()
+            if (cancelled) throw CancellationException("更新下载已取消")
             check(part.renameTo(target)) { "无法保存已验证的 APK" }
             return@withContext target
         }
@@ -116,6 +121,8 @@ class UpdateDownloader(private val context: Context) {
                 error("APK SHA-256 校验失败")
             }
             verifyApk(part, manifest)
+            ensureActive()
+            if (cancelled) throw CancellationException("更新下载已取消")
             check(part.renameTo(target)) { "无法保存已验证的 APK" }
             target
         } finally {
