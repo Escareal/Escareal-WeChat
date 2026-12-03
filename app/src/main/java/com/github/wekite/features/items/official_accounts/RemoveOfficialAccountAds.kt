@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.official_accounts
+﻿package com.github.wekite.features.items.official_accounts
 
 import com.github.wekite.features.api.net.WePacketManager
 import com.github.wekite.features.api.net.WeProtoData
@@ -50,7 +50,7 @@ import org.json.JSONObject
  */
 @Feature(
     name = "公众号去广告",
-    categories = ["公众号"],
+    categories = ["去广告"],
     description = "清除公众号信息流中的广告内容\n（订阅号信息流 / 推荐流 / 聚合页的广告投放位）"
 )
 object RemoveOfficialAccountAds : SwitchFeature(), IWePacketInterceptor {

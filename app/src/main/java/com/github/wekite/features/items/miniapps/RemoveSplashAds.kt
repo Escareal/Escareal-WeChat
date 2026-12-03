@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.miniapps
+﻿package com.github.wekite.features.items.miniapps
 
 import android.app.Activity
 import com.tencent.mm.plugin.appbrand.ad.ui.AppBrandAdUI
@@ -8,7 +8,7 @@ import com.github.wekite.features.core.Feature
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.utils.TargetProcesses
 
-@Feature(name = "移除开屏广告", categories = ["小程序"], description = "跳过小程序开屏广告")
+@Feature(name = "移除开屏广告", categories = ["去广告"], description = "跳过小程序开屏广告")
 object RemoveSplashAds : SwitchFeature(), IResolveDex {
 
     private val methodIsAdContact by dexMethod {

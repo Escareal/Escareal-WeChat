@@ -63,11 +63,17 @@ fun AlertDialogContent(
             Modifier.staticBorderRing(borderColor = borderColor, cornerRadius = 28.dp)
         else -> Modifier
     }
+    val glassBg = if (dark) Color(0xD9101A26) else Color(0xEBF5FAFF)
+    val glassBorder = if (dark) Color(0x52C8E4FF) else Color(0xCCFFFFFF)
     Surface(
         shape = RoundedCornerShape(28.dp),
-        tonalElevation = 6.dp,
-        color = if (dark) Color(0xFF111111) else Color.White,
-        contentColor = if (dark) Color.White else Color.Black,
+        tonalElevation = 10.dp,
+        shadowElevation = 14.dp,
+        color = glassBg,
+        contentColor = if (dark) Color.White else Color(0xFF0A1929),
+        border = if (ringAngle == null && borderColor == null) {
+            androidx.compose.foundation.BorderStroke(1.dp, glassBorder)
+        } else null,
         modifier = modifier
             .fillMaxWidth()
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.wrapContentHeight())

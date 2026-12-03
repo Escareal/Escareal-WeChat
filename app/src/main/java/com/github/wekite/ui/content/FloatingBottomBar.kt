@@ -67,6 +67,7 @@ import com.github.wekite.ui.content.animation.DampedDragAnimation
 import com.github.wekite.ui.content.animation.InteractiveHighlight
 import com.github.wekite.ui.content.liquid.InnerShadow
 import com.github.wekite.ui.content.liquid.innerShadow
+import com.github.wekite.ui.content.liquid.ios26OpticalLensPass
 import com.github.wekite.ui.content.liquid.lens
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
 import com.github.wekite.ui.content.liquid.vibrancy
@@ -383,20 +384,43 @@ fun FloatingBottomBar(
                                     if (!isGlassTransparent) {
                                         vibrancy()
                                         blur(blurRadius.toPx(), blurRadius.toPx())
-                                        lens(
-                                            refractionHeight = 24.dp.toPx(),
-                                            refractionAmount = 24.dp.toPx(),
-                                        )
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            val tint = if (darkTheme) Color(0xFF0E1824) else Color(0xFFF7FBFF)
+                                            ios26OpticalLensPass(
+                                                refractionHeight = 24.dp.toPx(),
+                                                refractionAmount = 20.dp.toPx(),
+                                                chromaticAberration = 0.22f,
+                                                rimWidth = 2.4.dp.toPx(),
+                                                lightDirX = -0.62f,
+                                                lightDirY = -0.78f,
+                                                specularStrength = if (darkTheme) 0.72f else 0.92f,
+                                                innerShadowStrength = 0.12f,
+                                                tintR = tint.red,
+                                                tintG = tint.green,
+                                                tintB = tint.blue,
+                                                tintAlpha = if (darkTheme) 0.24f else 0.18f,
+                                                isDark = darkTheme,
+                                            )
+                                        } else {
+                                            lens(
+                                                refractionHeight = 24.dp.toPx(),
+                                                refractionAmount = 24.dp.toPx(),
+                                            )
+                                        }
                                     }
                                 },
-                                highlight = { if (isGlassTransparent) null else Highlight.Default.copy(alpha = 0.75f) },
+                                highlight = { if (isGlassTransparent || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null else Highlight.Default.copy(alpha = 0.75f) },
                                 layerBlock = {
                                     val width = size.width.coerceAtLeast(1f)
                                     val s = lerp(1f, 1f + 16.dp.toPx() / width, dampedDragAnimation.pressProgress)
                                     scaleX = s
                                     scaleY = s
                                 },
-                                onDrawSurface = { drawRect(containerColor) },
+                                onDrawSurface = {
+                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                        drawRect(containerColor)
+                                    }
+                                },
                             )
                         } else {
                             Modifier.background(containerColor, pillShape)

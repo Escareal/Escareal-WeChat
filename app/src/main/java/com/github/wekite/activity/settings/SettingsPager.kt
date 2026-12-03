@@ -143,11 +143,10 @@ fun SettingsPager(
         navigationIcon = onBack?.let { back -> { SettingsBackButton(onClick = back) } },
     ) {
         if (section == null) {
-            // Account info & instance isolation cards — shown at top of Settings tab.
+            // Current account card shown at top of Settings tab.
             item {
                 Spacer(Modifier.height(12.dp))
                 AccountGlassCard()
-                InstanceSelectionCard()
             }
         }
 

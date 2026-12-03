@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.system
+﻿package com.github.wekite.features.items.system
 
 import com.github.wekite.features.api.net.WePacketManager
 import com.github.wekite.features.api.net.WeProtoData
@@ -9,7 +9,7 @@ import com.github.wekite.utils.WeLogger
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Feature(name = "去除文章广告", categories = ["系统与隐私"], description = "清除文章中的广告数据")
+@Feature(name = "去除文章广告", categories = ["去广告"], description = "清除文章中的广告数据")
 object RemoveArticleAds : SwitchFeature(), IWePacketInterceptor {
 
     private const val TAG = "RemoveArticleAds"

@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.miniapps
+﻿package com.github.wekite.features.items.miniapps
 
 import dev.ujhhgtg.reflekt.reflekt
 import dev.ujhhgtg.reflekt.utils.toClass
@@ -7,7 +7,7 @@ import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.utils.TargetProcesses
 import org.json.JSONObject
 
-@Feature(name = "移除视频广告", categories = ["小程序"], description = "跳过小程序视频广告")
+@Feature(name = "移除视频广告", categories = ["去广告"], description = "跳过小程序视频广告")
 object RemoveVideoAds : SwitchFeature() {
 
     // AppBrandJsBridgeBinding.subscribeHandler runs in the appbrand process.

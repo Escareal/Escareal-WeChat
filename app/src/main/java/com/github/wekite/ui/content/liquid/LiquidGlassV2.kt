@@ -395,7 +395,7 @@ fun Modifier.liquidTouchDeform(
         }
 }
 
-private fun BackdropEffectScope.ios26OpticalLensPass(
+internal fun BackdropEffectScope.ios26OpticalLensPass(
     refractionHeight: Float,
     refractionAmount: Float,
     chromaticAberration: Float,

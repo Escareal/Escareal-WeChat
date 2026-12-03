@@ -122,7 +122,8 @@ object CustomBackgroundAndSplash : ClickableFeature() {
     private data class PlayerHolder(val player: MediaPlayer, val surface: Surface)
 
     private val splashShownForProcess = AtomicBoolean(false)
-    private val activePlayers = WeakHashMap<Activity, PlayerHolder>()
+    private val activePlayers = WeakHashMap<View, PlayerHolder>()
+    private val chatVisibilityWatchers = WeakHashMap<Activity, Boolean>()
     private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
 
     private fun parseMode(name: String): BgMode =
@@ -142,15 +143,7 @@ object CustomBackgroundAndSplash : ClickableFeature() {
         if (lifecycleCallbacks != null) return
         val cb = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                val cls = activity.javaClass.name
-                if (cls == "com.tencent.mm.ui.LauncherUI" && splashEnabled && splashMediaPath.isNotBlank()) {
-                    if (splashShownForProcess.compareAndSet(false, true)) {
-                        activity.window?.decorView?.post {
-                            runCatching { showCustomSplashOverlay(activity, File(splashMediaPath)) }
-                                .onFailure { WeLogger.w(TAG, "custom splash failed", it) }
-                        }
-                    }
-                }
+                tryShowSplash(activity)
             }
 
             override fun onActivityStarted(activity: Activity) = Unit
@@ -159,17 +152,31 @@ object CustomBackgroundAndSplash : ClickableFeature() {
                 val cls = activity.javaClass.name
                 when {
                     cls == "com.tencent.mm.ui.LauncherUI" -> {
-                        applyBackgroundToActivity(activity, parseMode(homeModeName), homeMediaPath, isChat = false)
+                        tryShowSplash(activity)
+                        activity.window?.decorView?.post {
+                            applyBackgroundToActivity(activity, parseMode(homeModeName), homeMediaPath, isChat = false)
+                            attachChatFragmentWatcher(activity)
+                        }
                     }
                     cls.contains("ChattingUI") -> {
-                        applyBackgroundToActivity(activity, parseMode(chatModeName), chatMediaPath, isChat = true)
+                        activity.window?.decorView?.post {
+                            applyBackgroundToActivity(activity, parseMode(chatModeName), chatMediaPath, isChat = true)
+                        }
                     }
                 }
             }
 
             override fun onActivityPaused(activity: Activity) {
-                activePlayers[activity]?.player?.let { mp ->
-                    runCatching { if (mp.isPlaying) mp.pause() }
+                val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
+                if (contentRoot != null) {
+                    activePlayers[contentRoot]?.player?.let { mp ->
+                        runCatching { if (mp.isPlaying) mp.pause() }
+                    }
+                    findChattingLayout(contentRoot)?.let { chatLayout ->
+                        activePlayers[chatLayout]?.player?.let { mp ->
+                            runCatching { if (mp.isPlaying) mp.pause() }
+                        }
+                    }
                 }
             }
 
@@ -177,11 +184,64 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
             override fun onActivityDestroyed(activity: Activity) {
-                releasePlayer(activity)
+                chatVisibilityWatchers.remove(activity)
+                val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
+                if (contentRoot != null) {
+                    releasePlayer(contentRoot)
+                    findChattingLayout(contentRoot)?.let(::releasePlayer)
+                }
             }
         }
         lifecycleCallbacks = cb
         app.registerActivityLifecycleCallbacks(cb)
+    }
+
+    private fun tryShowSplash(activity: Activity) {
+        if (activity.javaClass.name != "com.tencent.mm.ui.LauncherUI") return
+        if (!splashEnabled || splashMediaPath.isBlank()) return
+        if (splashShownForProcess.compareAndSet(false, true)) {
+            activity.window?.decorView?.post {
+                runCatching { showCustomSplashOverlay(activity, File(splashMediaPath)) }
+                    .onFailure { WeLogger.w(TAG, "custom splash failed", it) }
+            }
+        }
+    }
+
+    /**
+     * WeChat 8.0.80 opens chats inside LauncherUI via ChattingUILayout (not a separate Activity).
+     * Watch ChattingUILayout visibility so Chat Background & Live Photo play-once trigger reliably.
+     */
+    private fun attachChatFragmentWatcher(activity: Activity) {
+        if (chatVisibilityWatchers[activity] == true) return
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        chatVisibilityWatchers[activity] = true
+        var lastVisible = false
+        contentRoot.viewTreeObserver.addOnGlobalLayoutListener {
+            val chatRoot = findChattingLayout(contentRoot)
+            val nowVisible = chatRoot != null && chatRoot.visibility == View.VISIBLE && chatRoot.width > 0 && chatRoot.height > 0
+            if (nowVisible && !lastVisible && chatRoot != null) {
+                applyBackgroundToHost(activity, chatRoot, parseMode(chatModeName), chatMediaPath, isChat = true)
+            } else if (!nowVisible && lastVisible && chatRoot != null) {
+                activePlayers[chatRoot]?.player?.let { mp ->
+                    runCatching { if (mp.isPlaying) mp.pause() }
+                }
+            }
+            lastVisible = nowVisible
+        }
+    }
+
+    private fun findChattingLayout(root: View): ViewGroup? {
+        val name = root.javaClass.name
+        if (root is ViewGroup && (name.endsWith("ChattingUILayout") || name.endsWith("ChattingContent"))) {
+            return root
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findChattingLayout(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     override fun onDisable() {
@@ -189,11 +249,12 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             runCatching { HostInfo.application.unregisterActivityLifecycleCallbacks(cb) }
         }
         lifecycleCallbacks = null
+        chatVisibilityWatchers.clear()
         activePlayers.keys.toList().forEach(::releasePlayer)
     }
 
-    private fun releasePlayer(activity: Activity) {
-        activePlayers.remove(activity)?.let { holder ->
+    private fun releasePlayer(host: View) {
+        activePlayers.remove(host)?.let { holder ->
             runCatching { if (holder.player.isPlaying) holder.player.stop() }
             runCatching { holder.player.release() }
             runCatching { holder.surface.release() }
@@ -206,32 +267,43 @@ object CustomBackgroundAndSplash : ClickableFeature() {
         mediaPath: String,
         isChat: Boolean,
     ) {
-        val window = activity.window ?: return
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        applyBackgroundToHost(activity, contentRoot, mode, mediaPath, isChat)
+    }
+
+    private fun applyBackgroundToHost(
+        activity: Activity,
+        hostRoot: ViewGroup,
+        mode: BgMode,
+        mediaPath: String,
+        isChat: Boolean,
+    ) {
+        val window = activity.window ?: return
 
         if (mode == BgMode.OFF) {
-            removeExistingBgLayer(activity, contentRoot)
+            removeExistingBgLayer(hostRoot)
             return
         }
 
         if (mode == BgMode.SYSTEM_WALLPAPER_ENGINE) {
-            removeExistingBgLayer(activity, contentRoot)
+            removeExistingBgLayer(hostRoot)
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            makeFirstChildTranslucent(contentRoot)
+            makeStructuralContainersTranslucent(hostRoot, isChat)
             return
         }
 
         val file = File(mediaPath)
         if (!file.exists() || !file.isFile) {
-            removeExistingBgLayer(activity, contentRoot)
+            removeExistingBgLayer(hostRoot)
             return
         }
 
-        val existing = contentRoot.findViewWithTag<FrameLayout>(BG_LAYER_TAG)
-        // Live Photo in ChattingUI: replay ONCE each time the chat resumes!
+        val existing = hostRoot.findViewWithTag<FrameLayout>(BG_LAYER_TAG)
+        // Live Photo in Chat: replay ONCE each time the chat opens/resumes!
         if (existing != null && existing.getTag(0x574B4247) == "${mode.name}|$mediaPath|$bgDimAlpha") {
-            activePlayers[activity]?.player?.let { mp ->
+            makeStructuralContainersTranslucent(hostRoot, isChat)
+            activePlayers[hostRoot]?.player?.let { mp ->
                 runCatching {
                     if (mode == BgMode.LIVE_PHOTO_ONCE) {
                         mp.seekTo(0)
@@ -245,12 +317,12 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             return
         }
 
-        removeExistingBgLayer(activity, contentRoot)
+        removeExistingBgLayer(hostRoot)
 
         val container = FrameLayout(activity).apply {
             tag = BG_LAYER_TAG
             setTag(0x574B4247, "${mode.name}|$mediaPath|$bgDimAlpha")
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
@@ -268,11 +340,11 @@ object CustomBackgroundAndSplash : ClickableFeature() {
                 )
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                        startVideoPlayer(activity, st, file, loop)
+                        startVideoPlayer(hostRoot, st, file, loop)
                     }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        releasePlayer(activity)
+                        releasePlayer(hostRoot)
                         return true
                     }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
@@ -291,7 +363,6 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             container.addView(imageView)
         }
 
-        // Scrim overlay so chat bubbles / list text remain crisp & legible
         val dimPercent = bgDimAlpha.coerceIn(0, 80)
         if (dimPercent > 0) {
             val scrim = View(activity).apply {
@@ -304,32 +375,60 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             container.addView(scrim)
         }
 
-        contentRoot.addView(container, 0)
-        makeFirstChildTranslucent(contentRoot)
+        hostRoot.addView(container, 0)
+        makeStructuralContainersTranslucent(hostRoot, isChat)
     }
 
-    private fun makeFirstChildTranslucent(contentRoot: ViewGroup) {
-        // Make WeChat's immediate root child background transparent so index-0 bg layer is visible
-        for (i in 0 until contentRoot.childCount) {
-            val child = contentRoot.getChildAt(i)
-            if (child.tag != BG_LAYER_TAG && child.tag != SPLASH_LAYER_TAG) {
-                child.setBackgroundColor(Color.TRANSPARENT)
+    /**
+     * Recursively clears opaque solid ColorDrawable backgrounds on WeChat's structural wrapper
+     * containers (ViewPager, ListView, RecyclerView, FitSystemWindowLayoutView, ChattingUILayout)
+     * so the index-0 custom background is actually visible, while leaving message bubbles,
+     * ActionBar, ChatFooter, avatars, and cards untouched.
+     */
+    private fun makeStructuralContainersTranslucent(root: ViewGroup, isChat: Boolean, depth: Int = 0) {
+        if (depth > 8) return
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child.tag == BG_LAYER_TAG || child.tag == SPLASH_LAYER_TAG) continue
+            val cls = child.javaClass.name
+            if (cls.contains("ActionBar", ignoreCase = true) ||
+                cls.contains("ChatFooter", ignoreCase = true) ||
+                cls.contains("BottomTab", ignoreCase = true) ||
+                cls.contains("TabView", ignoreCase = true)
+            ) {
+                continue
+            }
+            if (!isChat && cls.endsWith("ChattingUILayout")) {
+                continue
+            }
+            if (child is ViewGroup) {
+                val bg = child.background
+                if (bg is ColorDrawable && Color.alpha(bg.color) >= 240) {
+                    child.setBackgroundColor(Color.TRANSPARENT)
+                }
+                // Stop descending into individual list row items so chat bubbles & row cards keep their own styling.
+                val isListContainer = child is android.widget.AbsListView ||
+                    cls.contains("RecyclerView", ignoreCase = true) ||
+                    cls.contains("ListView", ignoreCase = true)
+                if (!isListContainer) {
+                    makeStructuralContainersTranslucent(child, isChat, depth + 1)
+                }
             }
         }
     }
 
-    private fun removeExistingBgLayer(activity: Activity, contentRoot: ViewGroup) {
-        releasePlayer(activity)
-        contentRoot.findViewWithTag<View>(BG_LAYER_TAG)?.let { contentRoot.removeView(it) }
+    private fun removeExistingBgLayer(hostRoot: ViewGroup) {
+        releasePlayer(hostRoot)
+        hostRoot.findViewWithTag<View>(BG_LAYER_TAG)?.let { hostRoot.removeView(it) }
     }
 
     private fun startVideoPlayer(
-        activity: Activity,
+        host: View,
         surfaceTexture: SurfaceTexture,
         file: File,
         loop: Boolean,
     ) {
-        releasePlayer(activity)
+        releasePlayer(host)
         val surface = Surface(surfaceTexture)
         val mp = MediaPlayer()
         runCatching {
@@ -340,13 +439,12 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
             mp.setOnPreparedListener { it.start() }
             if (!loop) {
-                // Live Photo mode: stop cleanly on final frame, do NOT loop
                 mp.setOnCompletionListener { player ->
                     runCatching { player.pause() }
                 }
             }
             mp.prepareAsync()
-            activePlayers[activity] = PlayerHolder(mp, surface)
+            activePlayers[host] = PlayerHolder(mp, surface)
         }.onFailure {
             runCatching { mp.release() }
             runCatching { surface.release() }

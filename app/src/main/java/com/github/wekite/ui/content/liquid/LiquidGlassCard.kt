@@ -342,8 +342,9 @@ internal fun Modifier.groupedGlassSurface(index: Int, count: Int): Modifier {
 
     return settingsGlassSurface(
         shape = shape,
-        useLens = false,
+        useLens = true,
         showBorder = count == 1,
+        tier = GlassTier.SHEET,
     ).then(
         if (count > 1) {
             Modifier.drawWithCache {

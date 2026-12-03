@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.contacts
+﻿package com.github.wekite.features.items.contacts
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -76,7 +76,7 @@ import java.lang.reflect.Modifier as JavaModifier
 
 
 @Feature(
-    name = "隐藏联系人", categories = ["联系人与群组"], description =
+    name = "隐藏联系人", categories = ["系统与隐私"], description =
 //        """隐藏指定的联系人
 //隐藏位置:
 //1. 首页对话列表

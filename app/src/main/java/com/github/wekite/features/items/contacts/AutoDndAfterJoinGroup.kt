@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.contacts
+﻿package com.github.wekite.features.items.contacts
 
 import com.github.wekite.dexkit.abc.IResolveDex
 import com.github.wekite.dexkit.dsl.dexMethod
@@ -28,7 +28,7 @@ import java.security.MessageDigest
 
 @Feature(
     name = "加入群聊自动免打扰",
-    categories = ["联系人与群组"],
+    categories = ["聊天"],
     description = "加入新的群聊后自动开启消息免打扰",
 )
 object AutoDndAfterJoinGroup : SwitchFeature(), IResolveDex {

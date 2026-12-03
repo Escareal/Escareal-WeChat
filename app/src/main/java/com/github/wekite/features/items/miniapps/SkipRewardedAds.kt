@@ -1,4 +1,4 @@
-package com.github.wekite.features.items.miniapps
+﻿package com.github.wekite.features.items.miniapps
 
 import dev.ujhhgtg.reflekt.reflekt
 import dev.ujhhgtg.reflekt.utils.toClass
@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 @Feature(
     name = "跳过激励广告",
-    categories = ["小程序"],
+    categories = ["去广告"],
     description = "跳过小程序激励广告: 广告展示后立即视为看完并发放奖励"
 )
 object SkipRewardedAds : SwitchFeature(), IResolveDex {
