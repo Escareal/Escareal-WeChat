@@ -46,10 +46,10 @@ class UpdateDownloader(private val context: Context) {
     ): File = withContext(Dispatchers.IO) {
         if (cancelled) throw CancellationException("更新下载已取消")
         val manifest = info.manifest
-        require(context.packageName == BuildConfig.APPLICATION_ID) { "更新下载由 Escareal 模块进程处理" }
         require(manifest.versionCode > BuildConfig.VERSION_CODE) { "不能下载相同或更旧的版本" }
         require(Build.SUPPORTED_ABIS.contains("arm64-v8a")) { "当前设备不支持 ARM64 更新包" }
-        val dir = File(context.filesDir, "updates").apply { mkdirs() }
+        val baseDir = if (context.packageName == BuildConfig.APPLICATION_ID) context.filesDir else context.cacheDir
+        val dir = File(baseDir, "escareal_updates").apply { mkdirs() }
         val part = File(dir, "escareal-${manifest.versionCode}-${manifest.apkSha256}.partial.apk")
         val target = File(dir, "escareal-${manifest.versionCode}.apk")
 
@@ -226,7 +226,7 @@ class UpdateDownloader(private val context: Context) {
 
         @Suppress("DEPRECATION")
         val current = pm.getPackageInfo(
-            context.packageName,
+            BuildConfig.APPLICATION_ID,
             PackageManager.GET_SIGNING_CERTIFICATES,
         )
         val currentSigners = current.signingInfo?.apkContentsSigners.orEmpty()

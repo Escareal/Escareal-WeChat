@@ -339,47 +339,31 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     }
 
     val startDownload: (UpdateInfo) -> Unit = { info ->
-        if (context.packageName != BuildConfig.APPLICATION_ID) {
-            runCatching {
-                val intent = Intent().apply {
-                    setClassName(BuildConfig.APPLICATION_ID, UpdateActivity::class.java.name)
-                    putExtra(UpdateActivity.EXTRA_MANIFEST_JSON, info.manifest.toJsonString())
-                    putExtra(UpdateActivity.EXTRA_MIRROR_PREFIX, info.mirrorPrefix)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                showUpdateDialog = false
-                context.startActivity(intent)
-            }.onFailure { err ->
-                state = UpdateUiState.Error(err.message ?: "无法拉起 Escareal 更新程序，请确认模块已安装")
-                showUpdateDialog = true
-            }
-        } else {
-            val d = UpdateDownloader(context)
-            downloader = d
-            state = UpdateUiState.Downloading(0, false)
-            scope.launch {
-                try {
-                    var lastProgress = -1
-                    val file = d.download(info) { done, total ->
-                        val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
-                        if (percent == lastProgress) return@download
-                        lastProgress = percent
-                        context.runOnUiThread {
-                            if (downloader === d) {
-                                val paused = (state as? UpdateUiState.Downloading)?.paused == true
-                                state = UpdateUiState.Downloading(percent, paused)
-                            }
+        val d = UpdateDownloader(context)
+        downloader = d
+        state = UpdateUiState.Downloading(0, false)
+        scope.launch {
+            try {
+                var lastProgress = -1
+                val file = d.download(info) { done, total ->
+                    val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                    if (percent == lastProgress) return@download
+                    lastProgress = percent
+                    context.runOnUiThread {
+                        if (downloader === d) {
+                            val paused = (state as? UpdateUiState.Downloading)?.paused == true
+                            state = UpdateUiState.Downloading(percent, paused)
                         }
                     }
-                    state = UpdateUiState.Ready(file)
-                } catch (e: CancellationException) {
-                    if (downloader === d) state = UpdateUiState.Idle
-                    throw e
-                } catch (e: Exception) {
-                    if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
-                } finally {
-                    if (downloader === d) downloader = null
                 }
+                state = UpdateUiState.Ready(file)
+            } catch (e: CancellationException) {
+                if (downloader === d) state = UpdateUiState.Idle
+                throw e
+            } catch (e: Exception) {
+                if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
+            } finally {
+                if (downloader === d) downloader = null
             }
         }
     }
@@ -511,10 +495,14 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                         TextButton(
                             text = "立即安装",
                             onClick = {
-                                try {
-                                    UpdateInstaller.install(context, s.file)
-                                } catch (e: Exception) {
-                                    state = UpdateUiState.Error(e.message ?: "无法打开安装器")
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        UpdateInstaller.install(context, s.file)
+                                    }.onFailure { e ->
+                                        context.runOnUiThread {
+                                            state = UpdateUiState.Error(e.message ?: "无法打开安装器")
+                                        }
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1f),
