@@ -4,6 +4,7 @@
 
     <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -29,6 +30,7 @@
             android:name=".activity.UpdateActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:label="Escareal 更新下载器"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity

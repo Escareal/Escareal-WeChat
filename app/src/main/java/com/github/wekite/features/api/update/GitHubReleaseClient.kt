@@ -1,5 +1,6 @@
 package com.github.wekite.features.api.update
 
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,13 +22,17 @@ object GitHubReleaseClient {
 
     private const val MAX_JSON_BYTES = 2 * 1024 * 1024
 
-    suspend fun findLatest(channel: UpdateChannel, currentVersionCode: Int): UpdateInfo? =
+    suspend fun findLatest(
+        channel: UpdateChannel,
+        currentVersionCode: Int,
+        context: Context? = null,
+    ): UpdateInfo? =
         withContext(Dispatchers.IO) {
             val repository = UpdateConfig.publicRepository
             check(repository.isNotEmpty()) { "此版本尚未绑定公开发行仓库。" }
 
             if (channel == UpdateChannel.STABLE) {
-                val directResult = tryFindLatestViaReleaseDownload(repository, channel, currentVersionCode)
+                val directResult = tryFindLatestViaReleaseDownload(repository, channel, currentVersionCode, context)
                 if (directResult.resolved) {
                     return@withContext directResult.info
                 }
@@ -45,14 +50,15 @@ object GitHubReleaseClient {
         repository: String,
         channel: UpdateChannel,
         currentVersionCode: Int,
+        context: Context?,
     ): LatestLookupResult {
         val canonicalManifestUrl =
             "https://github.com/$repository/releases/latest/download/${UpdateConfig.MANIFEST_ASSET_NAME}"
         var lastError: Exception? = null
-        for (prefix in UpdateConfig.MIRROR_PREFIXES) {
+        for (prefix in UpdateConfig.orderedMirrorPrefixes(context)) {
             currentCoroutineContext().ensureActive()
             val candidateUrl = UpdateConfig.applyMirror(canonicalManifestUrl, prefix)
-            val connectTimeoutMs = if (prefix.isEmpty()) 5_000 else 7_000
+            val connectTimeoutMs = if (prefix.isEmpty()) 4_000 else 5_000
             val raw = try {
                 readText(
                     rawUrl = candidateUrl,

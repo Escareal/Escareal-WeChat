@@ -317,7 +317,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
             showUpdateDialog = true
             scope.launch {
                 val next = try {
-                    val info = GitHubReleaseClient.findLatest(UpdateChannel.STABLE, BuildConfig.VERSION_CODE)
+                    val info = GitHubReleaseClient.findLatest(UpdateChannel.STABLE, BuildConfig.VERSION_CODE, context)
                     if (info == null) UpdateUiState.NoUpdate else UpdateUiState.Available(info)
                 } catch (error: CancellationException) {
                     throw error

@@ -71,7 +71,7 @@ class UpdateDownloader(private val context: Context) {
         require(existing < MAX_APK_BYTES) { "未完成的下载超过大小限制" }
         val candidatePrefixes = buildList {
             if (info.mirrorPrefix in UpdateConfig.MIRROR_PREFIXES) add(info.mirrorPrefix)
-            UpdateConfig.MIRROR_PREFIXES.forEach { if (it !in this) add(it) }
+            UpdateConfig.orderedMirrorPrefixes(context).forEach { if (it !in this) add(it) }
         }
         var lastError: Exception? = null
         for (prefix in candidatePrefixes) {

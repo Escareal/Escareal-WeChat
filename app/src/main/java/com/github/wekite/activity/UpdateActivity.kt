@@ -3,6 +3,7 @@ package com.github.wekite.activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,9 +47,9 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
+import java.util.Locale
 
 /**
  * Runs exclusively in the Escareal module process (dev.escareal.wechat) so
@@ -61,7 +65,13 @@ class UpdateActivity : ComponentActivity() {
 
     private sealed interface State {
         data object Preparing : State
-        data class Downloading(val progress: Int, val paused: Boolean, val viaMirror: Boolean) : State
+        data class Downloading(
+            val progress: Int,
+            val downloadedBytes: Long,
+            val totalBytes: Long,
+            val paused: Boolean,
+            val viaMirror: Boolean,
+        ) : State
         data class Ready(val file: File) : State
         data class Error(val message: String) : State
     }
@@ -80,6 +90,7 @@ class UpdateActivity : ComponentActivity() {
             ModuleTheme(darkTheme = dark) {
                 UpdateHostContent(
                     activity = this,
+                    darkTheme = dark,
                     initialInfo = initialInfo,
                     onClose = { finish() },
                 )
@@ -97,7 +108,11 @@ class UpdateActivity : ComponentActivity() {
             return null
         }
         val rawMirror = intent?.getStringExtra(EXTRA_MIRROR_PREFIX).orEmpty()
-        val safeMirror = if (rawMirror in UpdateConfig.MIRROR_PREFIXES) rawMirror else ""
+        val safeMirror = if (rawMirror in UpdateConfig.MIRROR_PREFIXES) {
+            rawMirror
+        } else {
+            UpdateConfig.orderedMirrorPrefixes(this).first()
+        }
         return UpdateInfo(
             manifest = manifest,
             apkUrl = apkUrl,
@@ -107,9 +122,13 @@ class UpdateActivity : ComponentActivity() {
         )
     }
 
+    private fun formatMb(bytes: Long): String =
+        String.format(Locale.US, "%.1f MB", bytes.coerceAtLeast(0L) / (1024.0 * 1024.0))
+
     @Composable
     private fun UpdateHostContent(
         activity: ComponentActivity,
+        darkTheme: Boolean,
         initialInfo: UpdateInfo?,
         onClose: () -> Unit,
     ) {
@@ -122,18 +141,27 @@ class UpdateActivity : ComponentActivity() {
             val d = UpdateDownloader(activity)
             downloader = d
             val viaMirror = info.mirrorPrefix.isNotEmpty()
-            state = State.Downloading(progress = 0, paused = false, viaMirror = viaMirror)
+            state = State.Downloading(
+                progress = 0,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                paused = false,
+                viaMirror = viaMirror,
+            )
             scope.launch {
                 try {
                     var lastProgress = -1
+                    var lastReportTime = 0L
                     val file = d.download(info) { done, total ->
                         val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
-                        if (percent == lastProgress) return@download
+                        val now = System.currentTimeMillis()
+                        if (percent == lastProgress && now - lastReportTime < 300L) return@download
                         lastProgress = percent
+                        lastReportTime = now
                         activity.runOnUiThread {
                             if (downloader === d) {
                                 val paused = (state as? State.Downloading)?.paused == true
-                                state = State.Downloading(percent, paused, viaMirror)
+                                state = State.Downloading(percent, done, total, paused, viaMirror)
                             }
                         }
                     }
@@ -157,6 +185,7 @@ class UpdateActivity : ComponentActivity() {
                     val info = currentInfo ?: GitHubReleaseClient.findLatest(
                         UpdateChannel.STABLE,
                         BuildConfig.VERSION_CODE,
+                        activity,
                     )
                     if (info == null) {
                         state = State.Error("当前已是最新版本 (${BuildConfig.VERSION_NAME})")
@@ -176,29 +205,45 @@ class UpdateActivity : ComponentActivity() {
             checkAndDownload()
         }
 
+        val cardBg = if (darkTheme) Color(0xF01C222D) else Color(0xF5F8FAFD)
+        val borderColor = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f)
+        val primaryText = if (darkTheme) Color(0xFFF3F6FB) else Color(0xFF141923)
+        val secondaryText = if (darkTheme) Color(0xFFA9B4C4) else Color(0xFF566071)
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f)),
+                .background(Color.Black.copy(alpha = 0.42f))
+                .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            OverlayDialog(
-                show = true,
-                title = currentInfo?.let { "更新 Escareal ${it.manifest.versionName}" } ?: "Escareal 版本更新",
-                onDismissRequest = {
-                    if (state !is State.Downloading) onClose()
-                },
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 400.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 18.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    Text(
+                        text = currentInfo?.let { "更新 Escareal ${it.manifest.versionName}" } ?: "Escareal 更新下载器",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryText,
+                    )
+
                     when (val s = state) {
                         State.Preparing -> {
                             Text(
                                 text = "正在连接更新线路并准备下载…",
                                 fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                lineHeight = 20.sp,
+                                color = secondaryText,
                             )
                             TextButton(
                                 text = "取消",
@@ -211,28 +256,39 @@ class UpdateActivity : ComponentActivity() {
                         }
 
                         is State.Downloading -> {
-                            val routeLabel = if (s.viaMirror) "国内加速镜像" else "GitHub"
+                            val routeLabel = if (s.viaMirror) "国内加速镜像" else "GitHub 直连"
+                            val sizeLine = if (s.totalBytes > 0L) {
+                                "${formatMb(s.downloadedBytes)} / ${formatMb(s.totalBytes)}"
+                            } else {
+                                "正在获取文件大小…"
+                            }
                             Text(
                                 text = if (s.paused) {
-                                    "下载已暂停 ${s.progress}%"
+                                    "下载已暂停 · ${s.progress}%（$sizeLine）"
                                 } else {
-                                    "正在通过 $routeLabel 下载 ${s.progress}%（下载后自动校验签名）"
+                                    "正在通过 $routeLabel 下载 · ${s.progress}%"
                                 },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
+                                color = primaryText,
+                            )
+                            Text(
+                                text = "$sizeLine · 下载完成后自动校验 SHA-256 与签名",
+                                fontSize = 12.sp,
+                                color = secondaryText,
                             )
                             val fraction = s.progress.coerceIn(0, 100) / 100f
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(7.dp)
+                                    .height(8.dp)
                                     .clip(CircleShape)
                                     .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(fraction)
-                                        .height(7.dp)
+                                        .height(8.dp)
                                         .clip(CircleShape)
                                         .background(MiuixTheme.colorScheme.primary),
                                 )
@@ -271,6 +327,7 @@ class UpdateActivity : ComponentActivity() {
                                 text = "安装包已通过 SHA-256 与签名证书校验，点击下方按钮即可覆盖安装。",
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
+                                color = secondaryText,
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -301,7 +358,7 @@ class UpdateActivity : ComponentActivity() {
                                 text = s.message,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
-                                color = Color(0xFFD93025),
+                                color = Color(0xFFE53935),
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

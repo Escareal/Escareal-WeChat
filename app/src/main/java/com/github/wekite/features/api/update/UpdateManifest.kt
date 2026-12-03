@@ -1,7 +1,11 @@
 package com.github.wekite.features.api.update
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import org.json.JSONObject
 import com.github.wekite.BuildConfig
+import java.net.NetworkInterface
 import java.net.URI
 
 enum class UpdateChannel(val wireName: String, val displayName: String) {
@@ -99,6 +103,49 @@ object UpdateConfig {
         "https://ghfast.top/",
         "https://gh-proxy.com/",
     )
+
+    private val DOMESTIC_FIRST_PREFIXES: List<String> = listOf(
+        "https://cdn.gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "",
+    )
+
+    /**
+     * Detects whether a VPN tunnel is currently active so mainland China users
+     * without VPN hit domestic acceleration mirrors immediately instead of
+     * waiting for direct GitHub connections to time out.
+     */
+    fun isVpnActive(context: Context?): Boolean {
+        val byConnectivityManager = runCatching {
+            val cm = context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching false
+            val active = cm.activeNetwork
+            if (active != null && cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+                return@runCatching true
+            }
+            @Suppress("DEPRECATION")
+            cm.allNetworks.any { net ->
+                cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        }.getOrDefault(false)
+        if (byConnectivityManager) return true
+
+        return runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
+            interfaces.toList().any { iface ->
+                iface.isUp && !iface.isLoopback && (
+                    iface.name.startsWith("tun", ignoreCase = true) ||
+                        iface.name.startsWith("ppp", ignoreCase = true) ||
+                        iface.name.startsWith("wg", ignoreCase = true) ||
+                        iface.name.startsWith("utun", ignoreCase = true)
+                    )
+            }
+        }.getOrDefault(false)
+    }
+
+    fun orderedMirrorPrefixes(context: Context?): List<String> =
+        if (isVpnActive(context)) MIRROR_PREFIXES else DOMESTIC_FIRST_PREFIXES
 
     fun isTrustedHost(host: String): Boolean {
         val h = host.lowercase()
