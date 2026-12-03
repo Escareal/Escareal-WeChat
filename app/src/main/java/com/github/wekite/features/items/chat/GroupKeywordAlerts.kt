@@ -35,14 +35,19 @@ import com.github.wekite.ui.utils.showComposeDialog
 import com.github.wekite.utils.HostInfo
 import com.github.wekite.utils.android.showToast
 import com.github.wekite.utils.formatEpoch
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.xml.sax.EntityResolver
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import java.io.StringReader
 import java.util.Calendar
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 
 internal object GroupKeywordRules {
     private val roomId = Regex("[A-Za-z0-9_-]{1,96}@chatroom")
-    private val quoteTypeTag = Regex("<type>\\s*57\\s*</type>")
-    private val xmlTitleTag = Regex("<title>([\\s\\S]{1,4096}?)</title>")
-    private val referMsgBlock = Regex("<refermsg>[\\s\\S]*?</refermsg>")
-    private val cdataBlock = Regex("^\\s*<!\\[CDATA\\[([\\s\\S]*?)]]>\\s*$")
+    private val senderIdPattern = Regex("[A-Za-z0-9_-]{1,64}")
     private val quietHoursPattern = Regex("^([0-9]{1,2})\\s*[-~～]\\s*([0-9]{1,2})$")
     const val MAX_RULES = 64
     const val MAX_RAW_CONTENT_LENGTH = 32_768
@@ -50,6 +55,41 @@ internal object GroupKeywordRules {
     const val MSG_TYPE_APP = 49
 
     fun validRoom(value: String): Boolean = roomId.matches(value)
+
+    fun validSenderId(value: String): Boolean = senderIdPattern.matches(value)
+
+    fun validExcludeTerm(value: String): Boolean =
+        value.length in 1..64 && value.none(Char::isISOControl)
+
+    fun extractGroupSender(raw: String): String? {
+        val newline = raw.indexOf(":\n")
+        if (newline <= 0) return null
+        return raw.substring(0, newline).trim().takeIf(::validSenderId)
+    }
+
+    fun parseExcludeTerms(lines: Set<String>): Set<String> =
+        lines.asSequence()
+            .map(String::trim)
+            .filter(::validExcludeTerm)
+            .take(MAX_RULES)
+            .toSet()
+
+    fun parseExcludedSenders(lines: Set<String>): Set<String> =
+        lines.asSequence()
+            .map(String::trim)
+            .filter(::validSenderId)
+            .take(MAX_RULES)
+            .toSet()
+
+    fun isExcluded(
+        extractedText: String,
+        sender: String?,
+        excludedTerms: Set<String>,
+        excludedSenders: Set<String>,
+    ): Boolean {
+        if (sender != null && sender in excludedSenders) return true
+        return excludedTerms.any { term -> extractedText.contains(term, ignoreCase = true) }
+    }
 
     data class Rule(val text: String, val mode: String, val important: Boolean, val expression: Regex?)
     data class QuietHours(val startHour: Int, val endHour: Int)
@@ -80,32 +120,52 @@ internal object GroupKeywordRules {
             MSG_TYPE_TEXT -> body.take(4096).trim().takeIf { it.isNotEmpty() }
             MSG_TYPE_APP -> {
                 if (!includeQuote) return null
-                val appMsgStart = body.indexOf("<appmsg")
-                if (appMsgStart < 0) return null
-                val appMsgOpenEnd = body.indexOf('>', appMsgStart)
-                val appMsgClose = body.lastIndexOf("</appmsg>")
-                if (appMsgOpenEnd < 0 || appMsgClose <= appMsgOpenEnd) return null
-                val topLevelAppMsg = referMsgBlock.replace(body.substring(appMsgOpenEnd + 1, appMsgClose), "")
-                if (!quoteTypeTag.containsMatchIn(topLevelAppMsg)) return null
-                val rawTitle = xmlTitleTag.find(topLevelAppMsg)?.groupValues?.getOrNull(1) ?: return null
-                val cdataMatch = cdataBlock.matchEntire(rawTitle)
-                val decoded = if (cdataMatch != null) {
-                    cdataMatch.groupValues[1]
-                } else {
-                    unescapeBasicXml(rawTitle)
-                }
-                decoded.take(4096).trim().takeIf { it.isNotEmpty() }
+                extractQuoteTitleFromXml(body)?.take(4096)?.trim()?.takeIf { it.isNotEmpty() }
             }
             else -> null
         }
     }
 
-    private fun unescapeBasicXml(value: String): String = value
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    private fun extractQuoteTitleFromXml(xml: String): String? = runCatching {
+        // Reject DTD/entity declarations unconditionally before invoking any platform XML parser.
+        if (xml.contains("<!DOCTYPE", ignoreCase = true) || xml.contains("<!ENTITY", ignoreCase = true)) {
+            return@runCatching null
+        }
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            isExpandEntityReferences = false
+            isXIncludeAware = false
+            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+        }
+        val builder = factory.newDocumentBuilder().apply {
+            setEntityResolver(EntityResolver { _, _ ->
+                throw SAXException("External XML entities are disabled")
+            })
+        }
+        val doc = builder.parse(InputSource(StringReader(xml)))
+        val root = doc.documentElement ?: return@runCatching null
+        val appMsg = when (root.tagName) {
+            "appmsg" -> root
+            "msg" -> firstDirectChildElement(root, "appmsg")
+            else -> null
+        } ?: return@runCatching null
+        val typeText = firstDirectChildElement(appMsg, "type")?.textContent?.trim()
+        if (typeText != "57") return@runCatching null
+        firstDirectChildElement(appMsg, "title")?.textContent
+    }.getOrNull()
+
+    private fun firstDirectChildElement(parent: Element, tagName: String): Element? {
+        var child: Node? = parent.firstChild
+        while (child != null) {
+            if (child is Element && child.tagName == tagName) return child
+            child = child.nextSibling
+        }
+        return null
+    }
 
     fun parse(lines: Set<String>): Map<String, List<Rule>> =
         lines.asSequence().take(MAX_RULES).mapNotNull { line ->
@@ -155,6 +215,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         val quietRooms: Set<String> = emptySet(),
         val quietHours: GroupKeywordRules.QuietHours? = null,
         val includeQuotes: Boolean = false,
+        val excludedTerms: Set<String> = emptySet(),
+        val excludedSenders: Set<String> = emptySet(),
         val recordMatches: Boolean = false,
         val notifySystem: Boolean = false,
         val version: Long = 0L,
@@ -165,6 +227,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
     private var mutedRooms by prefOption("group_keyword_muted_rooms", emptySet<String>())
     private var quietHoursSpec by prefOption("group_keyword_quiet_hours", "")
     private var matchQuotedMessages by prefOption("group_keyword_match_quote", false)
+    private var storedExcludeTerms by prefOption("group_keyword_exclude_terms", emptySet<String>())
+    private var storedExcludedSenders by prefOption("group_keyword_exclude_senders", emptySet<String>())
     private var keepHistory by prefOption("group_keyword_keep_history", false)
     private var systemNotification by prefOption("group_keyword_system_notification", false)
     @Volatile private var snapshot = RuntimeSnapshot()
@@ -178,6 +242,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         quietRooms: Set<String>,
         quietHours: GroupKeywordRules.QuietHours?,
         includeQuotes: Boolean,
+        excludedTerms: Set<String>,
+        excludedSenders: Set<String>,
         recordMatches: Boolean,
         notifySystem: Boolean,
     ): RuntimeSnapshot = RuntimeSnapshot(
@@ -186,6 +252,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
         quietRooms = quietRooms,
         quietHours = quietHours,
         includeQuotes = includeQuotes,
+        excludedTerms = excludedTerms,
+        excludedSenders = excludedSenders,
         recordMatches = recordMatches,
         notifySystem = notifySystem,
         version = snapshot.version + 1L,
@@ -198,6 +266,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
             quietRooms = mutedRooms,
             quietHours = GroupKeywordRules.parseQuietHours(quietHoursSpec),
             includeQuotes = matchQuotedMessages,
+            excludedTerms = GroupKeywordRules.parseExcludeTerms(storedExcludeTerms),
+            excludedSenders = GroupKeywordRules.parseExcludedSenders(storedExcludedSenders),
             recordMatches = keepHistory,
             notifySystem = systemNotification,
         )
@@ -225,6 +295,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
             ?: values.getAsLong("msgId")?.takeIf { it > 0 } ?: return
         val rawContent = values.getAsString("content") ?: return
         val extracted = GroupKeywordRules.extractMatchableText(msgType, rawContent, active.includeQuotes) ?: return
+        val sender = GroupKeywordRules.extractGroupSender(rawContent)
+        if (GroupKeywordRules.isExcluded(extracted, sender, active.excludedTerms, active.excludedSenders)) return
         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val inQuietPeriod = GroupKeywordRules.isInQuietHours(currentHour, active.quietHours)
         if (!GroupKeywordRules.matchesExtractedText(
@@ -312,6 +384,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
             var muteAll by remember { mutableStateOf(globalMute) }
             var quietHoursInput by remember { mutableStateOf(quietHoursSpec) }
             var quoteInput by remember { mutableStateOf(matchQuotedMessages) }
+            var excludeTermsInput by remember { mutableStateOf(storedExcludeTerms.sorted().joinToString("\n")) }
+            var excludeSendersInput by remember { mutableStateOf(storedExcludedSenders.sorted().joinToString("\n")) }
             var saveHistory by remember { mutableStateOf(keepHistory) }
             var notifySystemInput by remember { mutableStateOf(systemNotification) }
             var history by remember { mutableStateOf(matchHistory()) }
@@ -339,6 +413,18 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             onValueChange = { if (it.length <= 7_000) { roomMuteInput = it; errorMessage = null } },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("免打扰群聊 ID，每行一个") },
+                        )
+                        TextField(
+                            value = excludeTermsInput,
+                            onValueChange = { if (it.length <= 5_000) { excludeTermsInput = it; errorMessage = null } },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("排除词（命中则忽略，每行一个）") },
+                        )
+                        TextField(
+                            value = excludeSendersInput,
+                            onValueChange = { if (it.length <= 5_000) { excludeSendersInput = it; errorMessage = null } },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("例外发件人微信号（每行一个）") },
                         )
                         TextButton({ notifySystemInput = !notifySystemInput }) { Text(if (notifySystemInput) "系统通知：开" else "系统通知：关") }
                         Text("系统通知需要微信已获通知权限。通知不显示关键词或群名。")
@@ -379,6 +465,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             .map { it.replace('｜', '\t') }.toSet()
                         val parsed = GroupKeywordRules.parse(lines)
                         val mutes = roomMuteInput.lineSequence().map(String::trim).filter(String::isNotEmpty).toSet()
+                        val excludeTermsRaw = excludeTermsInput.lineSequence().map(String::trim).filter(String::isNotEmpty).toSet()
+                        val excludeSendersRaw = excludeSendersInput.lineSequence().map(String::trim).filter(String::isNotEmpty).toSet()
                         val quietTrimmed = quietHoursInput.trim()
                         val parsedQuietHours = GroupKeywordRules.parseQuietHours(quietTrimmed)
                         errorMessage = when {
@@ -388,6 +476,10 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                                 "群聊规则格式有误，最多 64 条，关键词 1–64 字符且不支持嵌套量词正则。"
                             mutes.size > GroupKeywordRules.MAX_RULES || mutes.any { !GroupKeywordRules.validRoom(it) } ->
                                 "免打扰群聊 ID 格式有误或超过 64 条。"
+                            excludeTermsRaw.size > GroupKeywordRules.MAX_RULES || excludeTermsRaw.any { !GroupKeywordRules.validExcludeTerm(it) } ->
+                                "排除词格式有误或超过 64 条（每条 1–64 字符）。"
+                            excludeSendersRaw.size > GroupKeywordRules.MAX_RULES || excludeSendersRaw.any { !GroupKeywordRules.validSenderId(it) } ->
+                                "例外发件人微信号格式有误或超过 64 条。"
                             else -> null
                         }
                         if (errorMessage == null) {
@@ -395,6 +487,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                             globalMute = muteAll
                             quietHoursSpec = quietTrimmed
                             matchQuotedMessages = quoteInput
+                            storedExcludeTerms = excludeTermsRaw
+                            storedExcludedSenders = excludeSendersRaw
                             keepHistory = saveHistory
                             systemNotification = notifySystemInput
                             mutedRooms = mutes
@@ -404,6 +498,8 @@ object GroupKeywordAlerts : ClickableFeature(), WeDatabaseListenerApi.IInsertLis
                                 quietRooms = mutes,
                                 quietHours = parsedQuietHours,
                                 includeQuotes = quoteInput,
+                                excludedTerms = excludeTermsRaw,
+                                excludedSenders = excludeSendersRaw,
                                 recordMatches = saveHistory,
                                 notifySystem = notifySystemInput,
                             )

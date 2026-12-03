@@ -67,12 +67,77 @@ internal object AntiRecallNoticeFormatter {
     }
 }
 
+internal class RecallDeduplicator(private val maxEntries: Int = 256) {
+    enum class Outcome {
+        INSERTED_FIRST,
+        ALREADY_COMPLETED,
+    }
+
+    private class KeySlot(var completed: Boolean = false, var refCount: Int = 0)
+
+    private val completed = LinkedHashSet<Pair<String, Long>>()
+    private val activeSlots = HashMap<Pair<String, Long>, KeySlot>()
+
+    /**
+     * Serializes concurrent callbacks for the exact same (session, serverId) key without blocking
+     * unrelated recalls:
+     * - Active waiters share one [KeySlot] whose [KeySlot.completed] flag survives [completed] cache
+     *   eviction while any callback for that key is still in flight.
+     * - If [insertNotice] throws, neither the slot nor [completed] is marked, and the exception
+     *   propagates so the caller does not intercept the native recall.
+     */
+    fun runForKey(key: Pair<String, Long>, insertNotice: () -> Unit): Outcome {
+        val slot = acquireSlot(key)
+        try {
+            synchronized(slot) {
+                if (slot.completed || isInCompletedCache(key)) {
+                    slot.completed = true
+                    return Outcome.ALREADY_COMPLETED
+                }
+                insertNotice()
+                slot.completed = true
+                recordCompleted(key)
+                return Outcome.INSERTED_FIRST
+            }
+        } finally {
+            releaseSlot(key, slot)
+        }
+    }
+
+    fun clear() {
+        synchronized(completed) { completed.clear() }
+    }
+
+    private fun isInCompletedCache(key: Pair<String, Long>): Boolean =
+        synchronized(completed) { key in completed }
+
+    private fun recordCompleted(key: Pair<String, Long>) = synchronized(completed) {
+        completed.add(key)
+        while (completed.size > maxEntries) {
+            completed.remove(completed.first())
+        }
+    }
+
+    private fun acquireSlot(key: Pair<String, Long>): KeySlot = synchronized(activeSlots) {
+        val slot = activeSlots.getOrPut(key) { KeySlot() }
+        slot.refCount++
+        slot
+    }
+
+    private fun releaseSlot(key: Pair<String, Long>, slot: KeySlot) = synchronized(activeSlots) {
+        slot.refCount--
+        if (slot.refCount <= 0) {
+            activeSlots.remove(key)
+        }
+    }
+}
+
 @Feature(name = "防撤回", categories = ["聊天"], description = "阻止撤回消息")
 object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener {
 
     private const val TAG = "AntiMessageRecall"
     private const val DEFAULT_TIME_FORMAT = "yyyy/MM/dd HH:mm:ss"
-    private val recentRecalls = linkedSetOf<Pair<String, Long>>()
+    private val recallDeduplicator = RecallDeduplicator()
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
     private var extraNotice by prefOption("recall_extra_notice", false)
@@ -89,7 +154,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
 
     override fun onDisable() {
         WeXmlParserApi.removeListener(this)
-        synchronized(recentRecalls) { recentRecalls.clear() }
+        recallDeduplicator.clear()
     }
 
     private const val TYPE_KEY = $$".sysmsg.$type"
@@ -129,23 +194,15 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                     recallTimeText = formatEpoch(System.currentTimeMillis(), displayTimeFormat),
                     content = msgInfo.humanReadableRepr,
                 )
-                val firstNotice = synchronized(recentRecalls) {
-                    recentRecalls.add(recall).also {
-                        if (recentRecalls.size > 256) recentRecalls.remove(recentRecalls.first())
-                    }
-                }
-                if (firstNotice) {
-                    try {
-                        WeMessageApi.createSimpleMsgInfoAndInsert(
-                            MessageType.SYSTEM.code, session, markedNotice, createTime + 1, afterMsgId = msgId,
-                        )
-                    } catch (error: Exception) {
-                        synchronized(recentRecalls) { recentRecalls.remove(recall) }
-                        throw error
-                    }
+                val outcome = recallDeduplicator.runForKey(recall) {
+                    WeMessageApi.createSimpleMsgInfoAndInsert(
+                        MessageType.SYSTEM.code, session, markedNotice, createTime + 1, afterMsgId = msgId,
+                    )
                 }
                 result[TYPE_KEY] = null
-                if (firstNotice && extraNotice) noticeHandler.post { if (isEnabled) showToast("已保留一条撤回消息") }
+                if (outcome == RecallDeduplicator.Outcome.INSERTED_FIRST && extraNotice) {
+                    noticeHandler.post { if (isEnabled) showToast("已保留一条撤回消息") }
+                }
             }
         } catch (_: Exception) {
             WeLogger.w(TAG, "Unable to preserve a recalled message")
@@ -230,6 +287,11 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                             content = "示例消息",
                         )
                         Text("效果预览：$previewNotice")
+                        TextButton({
+                            markerInput = 0
+                            patternInput = AntiRecallNoticeFormatter.DEFAULT_PATTERN
+                            timeFormatInput = DEFAULT_TIME_FORMAT
+                        }) { Text("恢复默认提示格式") }
                     }
                 },
                 dismissButton = { TextButton(onDismiss) { Text("取消") } },
