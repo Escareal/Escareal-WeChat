@@ -34,19 +34,51 @@ import com.github.wekite.utils.android.showToast
 import android.os.Handler
 import android.os.Looper
 
+internal object AntiRecallNoticeFormatter {
+    const val DEFAULT_PATTERN = $$"「$sender」尝试撤回上一条消息 (已阻止)"
+    private val NOTICE_PLACEHOLDER = Regex("""\$(?:\{(sender|sendTime|recallTime|content)\}|(sender|sendTime|recallTime|content)(?![A-Za-z0-9_]))""")
+
+    fun isValidPattern(value: String): Boolean = value.isNotBlank()
+
+    fun format(
+        pattern: String,
+        markerMode: Int,
+        sender: String,
+        sendTimeText: String,
+        recallTimeText: String,
+        content: String,
+    ): String {
+        val effectivePattern = pattern.takeIf(::isValidPattern) ?: DEFAULT_PATTERN
+        val rendered = NOTICE_PLACEHOLDER.replace(effectivePattern) { match ->
+            val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+            when (key) {
+                "sender" -> sender
+                "sendTime" -> sendTimeText
+                "recallTime" -> recallTimeText
+                "content" -> content
+                else -> match.value
+            }
+        }
+        return when (markerMode) {
+            1 -> "↶ $rendered"
+            2 -> "〔撤回〕 $rendered"
+            else -> rendered
+        }
+    }
+}
+
 @Feature(name = "防撤回", categories = ["聊天"], description = "阻止撤回消息")
 object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener {
 
     private const val TAG = "AntiMessageRecall"
     private const val DEFAULT_TIME_FORMAT = "yyyy/MM/dd HH:mm:ss"
-    private val NOTICE_PLACEHOLDER = Regex("""\$(sender|sendTime|recallTime|content)\b""")
     private val recentRecalls = linkedSetOf<Pair<String, Long>>()
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
     private var extraNotice by prefOption("recall_extra_notice", false)
     private var markerMode by prefOption("recall_notice_marker", 0)
     private val noticeHandler by lazy { Handler(Looper.getMainLooper()) }
-    private var pattern by prefOption("recall_pattern", $$"「$sender」尝试撤回上一条消息 (已阻止)")
+    private var pattern by prefOption("recall_pattern", AntiRecallNoticeFormatter.DEFAULT_PATTERN)
     private var timeFormat by prefOption("recall_time_format", DEFAULT_TIME_FORMAT)
 
     private val NAME_REGEX = Regex("([\"「])(.*?)([」\"])")
@@ -89,20 +121,14 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                     ?: if (msgInfo.isSelfSender) "自己" else "对方"
                 val createTime = msgInfo.createTime
                 val displayTimeFormat = timeFormat.takeIf(::isValidTimeFormat) ?: DEFAULT_TIME_FORMAT
-                val interceptNotice = NOTICE_PLACEHOLDER.replace(pattern) { match ->
-                    when (match.groupValues[1]) {
-                        "sender" -> senderName
-                        "sendTime" -> formatEpoch(createTime, displayTimeFormat)
-                        "recallTime" -> formatEpoch(System.currentTimeMillis(), displayTimeFormat)
-                        "content" -> msgInfo.humanReadableRepr
-                        else -> match.value
-                    }
-                }
-                val markedNotice = when (markerMode) {
-                    1 -> "↶ $interceptNotice"
-                    2 -> "〔撤回〕 $interceptNotice"
-                    else -> interceptNotice
-                }
+                val markedNotice = AntiRecallNoticeFormatter.format(
+                    pattern = pattern,
+                    markerMode = markerMode,
+                    sender = senderName,
+                    sendTimeText = formatEpoch(createTime, displayTimeFormat),
+                    recallTimeText = formatEpoch(System.currentTimeMillis(), displayTimeFormat),
+                    content = msgInfo.humanReadableRepr,
+                )
                 val firstNotice = synchronized(recentRecalls) {
                     recentRecalls.add(recall).also {
                         if (recentRecalls.size > 256) recentRecalls.remove(recentRecalls.first())
@@ -166,7 +192,16 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
 
                         TextField(
                             label = { Text("提示格式") },
-                            supportingText = { Text($$"可使用占位符 $sender, $sendTime, $recallTime, $content") },
+                            isError = !AntiRecallNoticeFormatter.isValidPattern(patternInput),
+                            supportingText = {
+                                Text(
+                                    if (AntiRecallNoticeFormatter.isValidPattern(patternInput)) {
+                                        $$"可使用占位符 $sender, $sendTime, $recallTime, $content"
+                                    } else {
+                                        "提示格式不能为空"
+                                    },
+                                )
+                            },
                             value = patternInput,
                             onValueChange = { patternInput = it.take(512) },
                             modifier = Modifier.fillMaxWidth()
@@ -180,19 +215,36 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                             label = { Text("时间格式") },
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        val previewTime = if (isValidTimeFormat(timeFormatInput)) {
+                            formatEpoch(System.currentTimeMillis(), timeFormatInput)
+                        } else {
+                            formatEpoch(System.currentTimeMillis(), DEFAULT_TIME_FORMAT)
+                        }
+                        val previewNotice = AntiRecallNoticeFormatter.format(
+                            pattern = patternInput,
+                            markerMode = markerInput,
+                            sender = "联系人",
+                            sendTimeText = previewTime,
+                            recallTimeText = previewTime,
+                            content = "示例消息",
+                        )
+                        Text("效果预览：$previewNotice")
                     }
                 },
                 dismissButton = { TextButton(onDismiss) { Text("取消") } },
                 confirmButton = {
                     Button({
-                        if (!isValidTimeFormat(timeFormatInput)) return@Button
+                        if (!AntiRecallNoticeFormatter.isValidPattern(patternInput) || !isValidTimeFormat(timeFormatInput)) {
+                            return@Button
+                        }
                         recallOutgoing = recallOutgoingInput
                         extraNotice = extraNoticeInput
                         markerMode = markerInput
                         pattern = patternInput
                         timeFormat = timeFormatInput
                         onDismiss()
-                    }) { Text("确定") }
+                    }) { Text("保存") }
                 })
         }
     }
