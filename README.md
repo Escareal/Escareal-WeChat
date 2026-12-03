@@ -1,20 +1,24 @@
-# WeKite
+# Escareal WeChat
 
-让微✉️更好用的轻量级增强模块 — 支持 LSPosed 与 Zygisk 双模式
+让微信更好用的轻量级开源增强模块 — 液态玻璃原生 UI · 支持 LSPosed / Vector / Zygisk · 适配主流 Root 方案
 
 > 🙏 **致谢（原始上游 [WeKit](https://github.com/cwuom/WeKit)）**：本项目基于上游 WeKit 二次开发，感谢原作者的开源贡献。
 >
-> ✅ **本地构建状态：2026-11-30 ARM64/ARMv7 原生库、standard release APK、Zygisk ZIP 均已生成。**
->
-> - **APK**：存在 unsigned 审计包和一份使用本机现有 debug key 的 test-signed 包；正式发布前应替换为用户私有 release key。
-> - **Zygisk**：运行时按目标启用，新安装默认不注入；APK/ZIP 尚未进行 Android 17 真机验证。
-> - **未验证**：微信 8.0.80、ColorOS 17、KernelSU Next 3.4.2 和 Zygisk Next 的真实注入行为。
+> - **开源仓库**：[Escareal/-Escareal-WeChat](https://github.com/Escareal/-Escareal-WeChat)
+> - **官方交流 QQ 群**：`1127855728`
+> - **兼容环境**：适配 Magisk、KernelSU、KernelSU Next、SukiSU、APatch 等主流 Root 方案，以及 LSPosed / Vector / Zygisk 注入模式；支持主微信与多用户 / ColorOS 分身（User 999）独立开关与独立配置。
+> - **隐私承诺**：完全开源免费，所有配置仅保存在本地，不收集或上传任何账号与聊天数据。
 
-WeKite 是一套针对微✉️的模块化增强方案，功能数量与分类由源码中的 `@Feature` 注解自动生成，当前源码静态扫描约为 **90 个功能/API 注解**。核心设计是「不打扰、可开关、低开销」：
+Escareal WeChat 是一套针对微信的模块化增强方案，功能数量与分类由源码中的 `@Feature` 注解自动生成。核心设计是「不打扰、可开关、低开销」：
 
-- **每个功能都有独立开关** —— 不需要的直接关掉，等于不存在；能调参数的会在设置里带一个齿轮图标，点进去就是详细配置。
-- **模块不主动上传遥测、统计或错误报告**；本分支已移除非必要的原作者 AI、自动更新和跨应用数据通道。任何用户主动打开的外部网页仍由微信宿主处理。
-- **有账号风险的功能**（强制平板模式）第一次开启会弹二次确认，需要你手动确认。
+- **每个功能都有独立开关与「?」说明** —— 不需要的直接关掉；点击功能旁的「?」可查看重点说明，带风控提示的功能会给出明确提醒。
+- **液态玻璃视觉体验** —— 内置设置页、底部悬浮导航栏、防撤回胶囊提示均采用液态玻璃风格，并支持首页与聊天动态背景 / 实况 / 系统壁纸透传与自定义启动动画。
+- **ColorOS 分身（User 999）与 Vector 2.2 说明** —— 如在 Vector 2.2 图形界面中未看到 999 分身，可在 Root 终端执行：
+  ```sh
+  pm install-existing --user 999 dev.escareal.wechat
+  /data/adb/modules/zygisk_vector/cli scope add dev.escareal.wechat com.tencent.mm/0 com.tencent.mm/999
+  ```
+  执行后重启设备即可同时注入主微信与分身微信。
 
 > 下面「功能一览」的分类与 App 内「功能」Tab 的分类一一对应，方便对照查找。
 
