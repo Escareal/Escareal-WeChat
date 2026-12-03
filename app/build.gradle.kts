@@ -127,7 +127,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.findByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
 
         release {

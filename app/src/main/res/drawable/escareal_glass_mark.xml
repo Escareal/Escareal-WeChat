@@ -1,7 +1,115 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="40dp" android:height="40dp" android:viewportWidth="100" android:viewportHeight="100">
-<path android:fillColor="#B3DCF4" android:pathData="M50,5 C67,5 90,24 92,43 C95,63 72,94 51,95 C29,96 6,74 7,53 C8,31 29,5 50,5Z" />
-<path android:fillColor="#EBF8FF" android:fillAlpha="0.76" android:pathData="M50,13 C68,13 82,29 83,44 L31,73 C17,61 15,46 24,32 C31,20 39,13 50,13Z" />
-<path android:fillColor="#639FC9" android:fillAlpha="0.62" android:pathData="M23,72 L82,39 C88,56 68,85 52,87 C41,87 30,80 23,72Z" />
-<path android:strokeColor="#F6FCFF" android:strokeWidth="3" android:fillColor="#00000000" android:pathData="M28,29 C37,16 54,13 66,22 M23,72 L82,39 M39,84 C53,94 77,70 80,58" />
-<path android:fillColor="#FFFFFF" android:fillAlpha="0.85" android:pathData="M32,40 L65,26 L69,34 L41,47 L46,55 L67,44 L71,51 L51,63 L57,71 L47,77 L26,43Z" />
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer ice-glass squircle body -->
+    <path android:pathData="M54,14 C78,14 94,30 94,54 C94,78 78,94 54,94 C30,94 14,78 14,54 C14,30 30,14 54,14 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="88"
+                android:endY="90"
+                android:startX="20"
+                android:startY="16"
+                android:type="linear">
+                <item android:color="#8EDBFF" android:offset="0.0" />
+                <item android:color="#389EE8" android:offset="0.48" />
+                <item android:color="#154F96" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top-left luminous frost aura -->
+    <path android:pathData="M54,14 C78,14 94,30 94,54 C94,78 78,94 54,94 C30,94 14,78 14,54 C14,30 30,14 54,14 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="34"
+                android:centerY="28"
+                android:gradientRadius="46"
+                android:type="radial">
+                <item android:color="#B8FFFFFF" android:offset="0.0" />
+                <item android:color="#33BFE9FF" android:offset="0.55" />
+                <item android:color="#00FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Diagonal liquid glass refraction facet -->
+    <path android:pathData="M54,17 C75,17 90,31 91,50 C76,43 57,46 39,57 C28,64 21,70 17,62 C15,59 17,55 17,54 C17,33 33,17 54,17 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="66"
+                android:startX="46"
+                android:startY="16"
+                android:type="linear">
+                <item android:color="#80FFFFFF" android:offset="0.0" />
+                <item android:color="#1CE3F5FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bottom ambient cyan bounce light -->
+    <path android:pathData="M24,74 C38,88 70,88 84,74 C76,87 66,92 54,92 C42,92 32,87 24,74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="93"
+                android:startX="54"
+                android:startY="74"
+                android:type="linear">
+                <item android:color="#008CE0FF" android:offset="0.0" />
+                <item android:color="#669EE7FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp glass specular rim -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,15.5 C77.2,15.5 92.5,30.8 92.5,54 C92.5,77.2 77.2,92.5 54,92.5 C30.8,92.5 15.5,77.2 15.5,54 C15.5,30.8 30.8,15.5 54,15.5 Z"
+        android:strokeWidth="1.8">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="82"
+                android:endY="88"
+                android:startX="26"
+                android:startY="18"
+                android:type="linear">
+                <item android:color="#E6FFFFFF" android:offset="0.0" />
+                <item android:color="#33FFFFFF" android:offset="0.52" />
+                <item android:color="#8C9EE8FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle drop shadow behind monogram -->
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#082447"
+        android:pathData="M39,35.5 L71,35.5 C72.9,35.5 74.5,37.1 74.5,39 C74.5,40.9 72.9,42.5 71,42.5 L44.5,42.5 L44.5,51.5 L66,51.5 C67.9,51.5 69.5,53.1 69.5,55 C69.5,56.9 67.9,58.5 66,58.5 L44.5,58.5 L44.5,68 L71,68 C72.9,68 74.5,69.6 74.5,71.5 C74.5,73.4 72.9,75 71,75 L39,75 C36.8,75 35.5,73.7 35.5,71.5 L35.5,39 C35.5,36.8 36.8,35.5 39,35.5 Z" />
+
+    <!-- Clean geometric crystal "E" monogram -->
+    <path android:pathData="M39,33.5 L71,33.5 C72.9,33.5 74.5,35.1 74.5,37 C74.5,38.9 72.9,40.5 71,40.5 L44.5,40.5 L44.5,49.5 L66,49.5 C67.9,49.5 69.5,51.1 69.5,53 C69.5,54.9 67.9,56.5 66,56.5 L44.5,56.5 L44.5,66 L71,66 C72.9,66 74.5,67.6 74.5,69.5 C74.5,71.4 72.9,73 71,73 L39,73 C36.8,73 35.5,71.7 35.5,69.5 L35.5,37 C35.5,34.8 36.8,33.5 39,33.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="73"
+                android:startX="54"
+                android:startY="33"
+                android:type="linear">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#DFF4FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Small crystalline diamond accent on top-right -->
+    <path
+        android:fillAlpha="0.90"
+        android:fillColor="#FFFFFF"
+        android:pathData="M78,26 L80.2,30.8 L85,33 L80.2,35.2 L78,40 L75.8,35.2 L71,33 L75.8,30.8 Z" />
 </vector>
