@@ -31,7 +31,7 @@ data class UpdateManifest(
         private val SHA256 = Regex("^[0-9a-f]{64}$")
 
         fun parse(raw: String): UpdateManifest {
-            val json = JSONObject(raw)
+            val json = JSONObject(raw.removePrefix("\uFEFF"))
             val schema = json.optInt("schemaVersion", 1)
             require(schema == 1) { "不支持的更新清单 schemaVersion=$schema" }
 

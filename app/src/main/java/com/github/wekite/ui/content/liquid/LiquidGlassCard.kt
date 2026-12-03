@@ -161,19 +161,24 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
     val colorDuration = if (reducedMotion) 0 else 220
 
     val base by animateColorAsState(
-        if (dark) Color(0xFF0A1420) else Color(0xFFEAF3FA),
+        if (dark) Color(0xFF07111D) else Color(0xFFE4F0FB),
         tween(colorDuration, easing = LinearOutSlowInEasing),
         label = "settingsGlassBackground",
     )
     val accent by animateColorAsState(
-        if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF4FA6D8) else Color(0xFF79C4EE),
+        if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF2FA4FF) else Color(0xFF56B8FF),
         tween(colorDuration, easing = LinearOutSlowInEasing),
         label = "settingsGlassAccent",
     )
     val secondaryGlow by animateColorAsState(
-        if (dark) Color(0xFF8AA8C9) else Color(0xFFB7D6EE),
+        if (dark) Color(0xFF6B5BFF) else Color(0xFFB39DFF),
         tween(colorDuration, easing = LinearOutSlowInEasing),
         label = "settingsGlassSecondary",
+    )
+    val tertiaryMist by animateColorAsState(
+        if (dark) Color(0xFF00C9A7) else Color(0xFF7BE8D8),
+        tween(colorDuration, easing = LinearOutSlowInEasing),
+        label = "settingsGlassTertiary",
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -186,28 +191,28 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
                     val height = size.height
                     val radius = size.maxDimension
                     val topAura = Brush.radialGradient(
-                        listOf(accent.copy(alpha = if (dark) 0.30f else 0.36f), Color.Transparent),
-                        center = Offset(width * 0.10f, height * 0.06f),
-                        radius = (radius * 0.60f).coerceAtLeast(1f),
+                        listOf(accent.copy(alpha = if (dark) 0.44f else 0.46f), Color.Transparent),
+                        center = Offset(width * 0.14f, height * 0.08f),
+                        radius = (radius * 0.58f).coerceAtLeast(1f),
                     )
                     val sideMist = Brush.radialGradient(
-                        listOf(secondaryGlow.copy(alpha = if (dark) 0.22f else 0.30f), Color.Transparent),
-                        center = Offset(width * 0.92f, height * 0.38f),
-                        radius = (radius * 0.64f).coerceAtLeast(1f),
+                        listOf(secondaryGlow.copy(alpha = if (dark) 0.34f else 0.32f), Color.Transparent),
+                        center = Offset(width * 0.90f, height * 0.38f),
+                        radius = (radius * 0.60f).coerceAtLeast(1f),
                     )
                     val bottomPool = Brush.radialGradient(
-                        listOf(accent.copy(alpha = if (dark) 0.16f else 0.20f), Color.Transparent),
-                        center = Offset(width * 0.22f, height * 0.96f),
+                        listOf(tertiaryMist.copy(alpha = if (dark) 0.28f else 0.34f), Color.Transparent),
+                        center = Offset(width * 0.22f, height * 0.88f),
                         radius = (radius * 0.56f).coerceAtLeast(1f),
                     )
-                    val ribbonStroke = Stroke(width = 2.dp.toPx())
-                    val softRingAlpha = if (dark) 0.07f else 0.24f
+                    val ribbonStroke = Stroke(width = 1.5.dp.toPx())
+                    val softRingAlpha = if (dark) 0.09f else 0.28f
                     onDrawBehind {
                         drawRect(base)
                         drawRect(topAura)
                         drawRect(sideMist)
                         drawRect(bottomPool)
-                        // Subtle native luminous arcs give the AGSL lens smooth optical texture without visual clutter.
+                        // Soft luminous arcs give the AGSL lens crisp optical refraction highlights.
                         repeat(4) { i ->
                             val cx = width * (0.14f + i * 0.26f)
                             val cy = height * (0.14f + i * 0.22f)

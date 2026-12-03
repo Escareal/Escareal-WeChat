@@ -70,14 +70,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Arrow_back
-import com.composables.icons.materialsymbols.outlined.Call
+import com.composables.icons.materialsymbols.outlined.Block
 import com.composables.icons.materialsymbols.outlined.Camera
 import com.composables.icons.materialsymbols.outlined.Chat
-import com.composables.icons.materialsymbols.outlined.Contacts
 import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
-import com.composables.icons.materialsymbols.outlined.Newspaper
 import com.composables.icons.materialsymbols.outlined.Package_2
-import com.composables.icons.materialsymbols.outlined.Payments
 import com.composables.icons.materialsymbols.outlined.Settings
 import com.composables.icons.materialsymbols.outlined.Tune
 import com.composables.icons.materialsymbols.outlined.Wand_stars
@@ -92,12 +89,16 @@ import com.github.wekite.ui.content.FloatingBottomBar
 import com.github.wekite.ui.content.FloatingBottomBarDefaults
 import com.github.wekite.ui.content.FloatingBottomBarItem
 import com.github.wekite.ui.content.MiuixStackNavigator
+import com.github.wekite.ui.content.liquid.GlassTier
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.content.liquid.LiquidSettingsScene
 import com.github.wekite.ui.content.liquid.LocalReducedMotion
 import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
 import com.github.wekite.ui.content.liquid.groupedGlassSurface
+import com.github.wekite.ui.content.liquid.ios26LiquidGlass
+import com.github.wekite.ui.content.liquid.liquidTouchDeform
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
+import com.github.wekite.ui.content.liquid.rememberLiquidGlassInteractionState
 import com.github.wekite.ui.content.liquid.settingsGlassSurface
 import com.github.wekite.ui.utils.theme.ModuleTheme
 import com.github.wekite.ui.utils.theme.ThemeSettings
@@ -196,12 +197,10 @@ class SettingsActivity : ComponentActivity() {
 // ---------------------------------------------------------------------------
 
 val FEATURE_CATEGORIES = listOf(
-    "聊天" to MaterialSymbols.Outlined.Chat,
-    "联系人与群组" to MaterialSymbols.Outlined.Contacts,
-    "朋友圈" to MaterialSymbols.Outlined.Camera,
-    "音视频通话" to MaterialSymbols.Outlined.Call,
     "界面美化" to MaterialSymbols.Outlined.Imagesearch_roller,
-    "公众号" to MaterialSymbols.Outlined.Newspaper,
+    "聊天" to MaterialSymbols.Outlined.Chat,
+    "去广告" to MaterialSymbols.Outlined.Block,
+    "朋友圈" to MaterialSymbols.Outlined.Camera,
     "小程序" to MaterialSymbols.Outlined.Package_2,
     "系统与隐私" to MaterialSymbols.Outlined.Wand_stars,
 )
@@ -412,22 +411,53 @@ internal fun contentBottomInset(hasFloatingBar: Boolean = true): Dp {
     return SettingsUiLogic.computeBottomInsetDp(navBottomDp, hasFloatingBar).dp
 }
 
-/** Unified top-bar back button across all detail/sub-screens. */
+/** Unified circular iOS 26 Liquid Glass back button across all detail/sub-screens. */
 @Composable
 internal fun SettingsBackButton(onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+    val dark = ThemeSettings.themeMode.resolve()
+    val reducedMotion = LocalReducedMotion.current
+    val backdrop = LocalSettingsGlassBackdrop.current
+    val interactionState = rememberLiquidGlassInteractionState()
+    Box(
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = MaterialSymbols.Outlined.Arrow_back,
-            contentDescription = "返回",
-            tint = MiuixTheme.colorScheme.onBackground,
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .liquidTouchDeform(
+                    interactionState = interactionState,
+                    reducedMotion = reducedMotion,
+                    maxTiltDegrees = 5f,
+                    maxStretch = 0.06f,
+                )
+                .ios26LiquidGlass(
+                    backdrop = backdrop,
+                    dark = dark,
+                    tier = GlassTier.LENS_PILL,
+                    shape = RoundedCornerShape(999.dp),
+                    interactionState = interactionState,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.Outlined.Arrow_back,
+                contentDescription = "返回",
+                modifier = Modifier.size(20.dp),
+                tint = MiuixTheme.colorScheme.onBackground,
+            )
+        }
     }
 }
 
-internal val SettingsHeaderShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+internal val SettingsHeaderShape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
 
 // ---------------------------------------------------------------------------
 //  Shared scaffold: miuix Scaffold + collapsing TopAppBar + scrollable column
@@ -453,7 +483,11 @@ fun MiuixListScaffold(
                     .fillMaxWidth()
                     .clip(SettingsHeaderShape)
                     .clipToBounds()
-                    .settingsGlassSurface(shape = SettingsHeaderShape, backdrop = headerBackdrop),
+                    .settingsGlassSurface(
+                        shape = SettingsHeaderShape,
+                        backdrop = headerBackdrop,
+                        tier = GlassTier.FLOATING_BAR,
+                    ),
                 color = Color.Transparent,
                 title = title,
                 scrollBehavior = scrollBehavior,

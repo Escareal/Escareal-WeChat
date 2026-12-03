@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,8 +61,8 @@ private data class AnnouncementItem(
 private val ANNOUNCEMENT_ITEMS = listOf(
     AnnouncementItem(
         index = "01",
-        title = "开源免费与版权声明",
-        body = "本项目遵循 GPL-3.0 协议在 GitHub（Escareal/Escareal-WeChat）开源，永久免费，严禁倒卖或二次打包收费。",
+        title = "开源免费与协议说明",
+        body = "本项目采用 GPL-3.0 协议在 GitHub（Escareal/Escareal-WeChat）开源，官方版本免费下载，再分发须遵守 GPL-3.0 协议。",
     ),
     AnnouncementItem(
         index = "02",
@@ -125,7 +128,11 @@ internal fun ProjectWelcomeDialog(
         ),
     ) {
         LiquidGlassCard {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 // Announcement & authorization banner header
                 Box(
                     modifier = Modifier
@@ -213,12 +220,10 @@ internal fun ProjectWelcomeDialog(
                         .background(dividerColor),
                 )
 
-                // Scrollable authorization & announcement clauses
+                // Authorization & announcement clauses
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -272,15 +277,23 @@ internal fun ProjectWelcomeDialog(
                             )
                             .clickable {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("QQ 群号", FeatureUiMetadata.OFFICIAL_QQ_GROUP),
-                                )
-                                copiedGroup = true
-                                Toast.makeText(
-                                    context,
-                                    "已复制官方 QQ 群号：${FeatureUiMetadata.OFFICIAL_QQ_GROUP}",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                if (clipboard != null) {
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText("QQ 群号", FeatureUiMetadata.OFFICIAL_QQ_GROUP),
+                                    )
+                                    copiedGroup = true
+                                    Toast.makeText(
+                                        context,
+                                        "已复制官方 QQ 群号：${FeatureUiMetadata.OFFICIAL_QQ_GROUP}",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "剪贴板暂不可用，请手动输入：${FeatureUiMetadata.OFFICIAL_QQ_GROUP}",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
                             }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -343,7 +356,11 @@ internal fun ProjectWelcomeDialog(
                                 color = if (agreed) scheme.primary.copy(alpha = 0.45f) else dividerColor,
                                 shape = RoundedCornerShape(10.dp),
                             )
-                            .clickable { agreed = !agreed }
+                            .toggleable(
+                                value = agreed,
+                                role = Role.Checkbox,
+                                onValueChange = { agreed = it },
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -351,6 +368,7 @@ internal fun ProjectWelcomeDialog(
                         Box(
                             modifier = Modifier
                                 .size(18.dp)
+                                .clearAndSetSemantics {}
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(if (agreed) scheme.primary else Color.Transparent)
                                 .border(
