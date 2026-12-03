@@ -1,6 +1,8 @@
 package com.github.wekite.ui.content.liquid
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -9,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,11 +56,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Picks high-contrast foreground color (black or white) against a solid fill so
- * buttons and badges stay legible across custom Monet / Material You accent hues.
+ * Selects the higher-contrast foreground (black or white) against [background]
+ * using the exact WCAG 2.1 luminance contrast ratio formula.
  */
-fun contrastForegroundFor(background: Color): Color =
-    if (background.luminance() > 0.34f) Color(0xFF0A1929) else Color.White
+fun contrastForegroundFor(background: Color): Color {
+    val l = background.luminance()
+    val blackContrast = (l + 0.05f) / 0.05f
+    val whiteContrast = 1.05f / (l + 0.05f)
+    return if (blackContrast >= whiteContrast) Color.Black else Color.White
+}
 
 enum class LiquidButtonStyle {
     PRIMARY,
@@ -80,6 +91,8 @@ fun LiquidGlassButton(
     val reducedMotion = LocalReducedMotion.current
     val backdrop = LocalSettingsGlassBackdrop.current
     val interactionState = rememberLiquidGlassInteractionState()
+    val clickInteraction = remember { MutableInteractionSource() }
+    val focused by clickInteraction.collectIsFocusedAsState()
     val pillShape = remember { RoundedCornerShape(999.dp) }
 
     val solidFill = when (style) {
@@ -91,9 +104,11 @@ fun LiquidGlassButton(
         LiquidButtonStyle.PRIMARY, LiquidButtonStyle.DESTRUCTIVE -> contrastForegroundFor(solidFill)
         LiquidButtonStyle.SECONDARY -> scheme.onBackground
     }
-    val rimColor = when (style) {
-        LiquidButtonStyle.PRIMARY, LiquidButtonStyle.DESTRUCTIVE -> Color.White.copy(alpha = if (dark) 0.28f else 0.45f)
-        LiquidButtonStyle.SECONDARY -> Color.White.copy(alpha = if (dark) 0.22f else 0.72f)
+    val rimColor = when {
+        focused -> scheme.primary
+        style == LiquidButtonStyle.PRIMARY || style == LiquidButtonStyle.DESTRUCTIVE ->
+            Color.White.copy(alpha = if (dark) 0.28f else 0.45f)
+        else -> Color.White.copy(alpha = if (dark) 0.22f else 0.72f)
     }
 
     Box(
@@ -112,30 +127,25 @@ fun LiquidGlassButton(
             )
             .then(
                 if (style == LiquidButtonStyle.SECONDARY) {
-                    Modifier.ios26LiquidGlass(
-                        backdrop = backdrop,
-                        dark = dark,
-                        tier = GlassTier.LENS_PILL,
-                        shape = pillShape,
-                        interactionState = if (enabled) interactionState else null,
-                    )
+                    Modifier
+                        .ios26LiquidGlass(
+                            backdrop = backdrop,
+                            dark = dark,
+                            tier = GlassTier.LENS_PILL,
+                            shape = pillShape,
+                            interactionState = if (enabled) interactionState else null,
+                        )
+                        .then(if (focused) Modifier.border(2.dp, scheme.primary, pillShape) else Modifier)
                 } else {
                     Modifier
                         .clip(pillShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    solidFill.copy(alpha = 0.96f),
-                                    solidFill,
-                                ),
-                            ),
-                        )
-                        .border(1.dp, rimColor, pillShape)
+                        .background(solidFill)
+                        .border(if (focused) 2.dp else 1.dp, rimColor, pillShape)
                 },
             )
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = clickInteraction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
@@ -181,9 +191,12 @@ fun LiquidGlassSearchBar(
 ) {
     val dark = ThemeSettings.themeMode.resolve()
     val scheme = MiuixTheme.colorScheme
+    val reducedMotion = LocalReducedMotion.current
     val backdrop = LocalSettingsGlassBackdrop.current
     val pillShape = remember { RoundedCornerShape(999.dp) }
     val hasQuery = state.text.isNotEmpty()
+    val clearInteraction = remember { MutableInteractionSource() }
+    val clearFocused by clearInteraction.collectIsFocusedAsState()
 
     Row(
         modifier = modifier
@@ -216,11 +229,14 @@ fun LiquidGlassSearchBar(
                     color = scheme.onSurfaceVariantSummary.copy(alpha = 0.80f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
             BasicTextField(
                 state = state,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = placeholder },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = TextStyle(
                     fontSize = 15.sp,
@@ -232,8 +248,8 @@ fun LiquidGlassSearchBar(
         }
         AnimatedVisibility(
             visible = hasQuery,
-            enter = fadeIn() + scaleIn(initialScale = 0.7f),
-            exit = fadeOut() + scaleOut(targetScale = 0.7f),
+            enter = if (reducedMotion) EnterTransition.None else fadeIn() + scaleIn(initialScale = 0.7f),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut() + scaleOut(targetScale = 0.7f),
         ) {
             Box(
                 modifier = Modifier
@@ -242,8 +258,9 @@ fun LiquidGlassSearchBar(
                     .background(
                         if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF0A1929).copy(alpha = 0.08f),
                     )
+                    .then(if (clearFocused) Modifier.border(1.5.dp, scheme.primary, CircleShape) else Modifier)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = clearInteraction,
                         indication = null,
                         role = Role.Button,
                         onClick = onClear,
@@ -337,7 +354,7 @@ fun LiquidGlassBadge(
             style = TextStyle(fontFeatureSettings = "tnum"),
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = accent,
+            color = if (dark) Color(0xFFF3F8FF) else Color(0xFF0A1929),
             maxLines = 1,
             softWrap = false,
         )

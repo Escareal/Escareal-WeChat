@@ -90,7 +90,11 @@ private fun enabledFeatureItems(): List<SwitchFeature> =
 internal fun featureChecked(item: BaseFeature): Boolean {
     val revision = SettingsFeatureToggleBus.revision
     return remember(item.name, revision) {
-        WePrefs.getBoolOrDef(item.name, (item as? SwitchFeature)?.defaultEnabled == true)
+        if (item is SwitchFeature) {
+            isFeatureCurrentlyEnabled(item)
+        } else {
+            WePrefs.getBoolOrDef(item.name, false)
+        }
     }
 }
 
@@ -112,7 +116,8 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
     val instanceState = LocalInstanceEnabledState.current
     val instanceEnabled = instanceState.enabled
     val queryState = rememberTextFieldState()
-    val query = queryState.text.toString()
+    val rawQuery = queryState.text.toString()
+    val query = rawQuery.trim()
     val searching = query.isNotBlank()
     val revision = SettingsFeatureToggleBus.revision
     val bottomInset = contentBottomInset(hasFloatingBar = true)
@@ -158,7 +163,7 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
 
     // A back press while searching clears the query first (after the IME's own
     // back has dismissed the keyboard) rather than exiting the module settings.
-    BackHandler(enabled = searching) { queryState.clearText() }
+    BackHandler(enabled = rawQuery.isNotEmpty()) { queryState.clearText() }
 
     MiuixListScaffold(title = "功能") {
         item {
@@ -335,7 +340,11 @@ private fun CategoryGlassTile(
                     text = tile.subtitle,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     fontSize = 12.sp,
-                    color = if (tile.active) accent else scheme.onSurfaceVariantSummary,
+                    color = if (tile.active) {
+                        if (dark) Color(0xFFE2EEFF) else Color(0xFF1E3A5F)
+                    } else {
+                        scheme.onSurfaceVariantSummary
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
