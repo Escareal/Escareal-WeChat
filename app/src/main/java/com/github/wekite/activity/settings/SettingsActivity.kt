@@ -20,83 +20,87 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.composables.icons.materialsymbols.MaterialSymbols
-import com.composables.icons.materialsymbols.outlined.Account_circle
-import com.composables.icons.materialsymbols.outlined.Add_circle
-import com.composables.icons.materialsymbols.outlined.Article
-import com.composables.icons.materialsymbols.outlined.Bug_report
+import com.composables.icons.materialsymbols.outlined.Arrow_back
 import com.composables.icons.materialsymbols.outlined.Call
 import com.composables.icons.materialsymbols.outlined.Camera
 import com.composables.icons.materialsymbols.outlined.Chat
-import com.composables.icons.materialsymbols.outlined.Checklist
-import com.composables.icons.materialsymbols.outlined.Comedy_mask
-import com.composables.icons.materialsymbols.outlined.Contact_page
 import com.composables.icons.materialsymbols.outlined.Contacts
-import com.composables.icons.materialsymbols.outlined.Home
 import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
-import com.composables.icons.materialsymbols.outlined.Movie
 import com.composables.icons.materialsymbols.outlined.Newspaper
-import com.composables.icons.materialsymbols.outlined.Notifications
 import com.composables.icons.materialsymbols.outlined.Package_2
 import com.composables.icons.materialsymbols.outlined.Payments
 import com.composables.icons.materialsymbols.outlined.Settings
-import com.composables.icons.materialsymbols.outlined.Terminal
 import com.composables.icons.materialsymbols.outlined.Tune
 import com.composables.icons.materialsymbols.outlined.Wand_stars
-import com.composables.icons.materialsymbols.outlinedfilled.Article
-import com.composables.icons.materialsymbols.outlinedfilled.Home
 import com.composables.icons.materialsymbols.outlinedfilled.Settings
 import com.composables.icons.materialsymbols.outlinedfilled.Tune
 import com.github.wekite.features.core.BaseFeature
 import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.SwitchFeature
+import com.github.wekite.loader.target.InstanceRuntime
 import com.github.wekite.preferences.WePrefs
-import com.github.wekite.ui.utils.theme.ThemeSettings
-import androidx.compose.ui.graphics.Color
 import com.github.wekite.ui.content.FloatingBottomBar
 import com.github.wekite.ui.content.FloatingBottomBarDefaults
 import com.github.wekite.ui.content.FloatingBottomBarItem
 import com.github.wekite.ui.content.MiuixStackNavigator
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.content.liquid.LiquidSettingsScene
+import com.github.wekite.ui.content.liquid.LocalReducedMotion
 import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
+import com.github.wekite.ui.content.liquid.groupedGlassSurface
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
 import com.github.wekite.ui.content.liquid.settingsGlassSurface
-import androidx.core.view.WindowCompat
 import com.github.wekite.ui.utils.theme.ModuleTheme
+import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.WeLogger
+import com.github.wekite.utils.android.showToast
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
@@ -113,8 +117,47 @@ import androidx.compose.material3.Text as M3Text
 
 const val EXTRA_SHOW_UPDATES = "dev.escareal.wechat.SHOW_UPDATES"
 
-
 val LocalComponentActivity = staticCompositionLocalOf<ComponentActivity> { error("not provided") }
+
+/**
+ * Shared UI state for the current Android user's WeChat instance toggle.
+ * Persisted truth always lives in [InstanceRuntime]; this holder keeps AccountGlassCard,
+ * InstanceSelectionCard, and FeaturesPager instantaneously synchronized in the same Activity.
+ */
+@Stable
+internal class InstanceEnabledStateHolder(initialEnabled: Boolean) {
+    var enabled by mutableStateOf(initialEnabled)
+        private set
+
+    fun setLocal(value: Boolean) {
+        enabled = value
+    }
+
+    fun refresh(): Boolean {
+        val actual = InstanceRuntime.enabled()
+        enabled = actual
+        return actual
+    }
+}
+
+internal val LocalInstanceEnabledState = staticCompositionLocalOf<InstanceEnabledStateHolder> {
+    error("LocalInstanceEnabledState not provided")
+}
+
+internal val LocalIsTopSettingsScreen = staticCompositionLocalOf { true }
+
+/**
+ * Shared revision bus for feature toggles and persisted preference refreshes (e.g. import/clear)
+ * across FeaturesPager, CategoryDetailScreen, search results, and SettingsPager.
+ */
+internal object SettingsFeatureToggleBus {
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun notifyChanged() {
+        revision++
+    }
+}
 
 @Keep
 class SettingsActivity : ComponentActivity() {
@@ -136,9 +179,17 @@ class SettingsActivity : ComponentActivity() {
                 ModuleTheme(darkTheme = dark) {
                     if (intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
                         LiquidSettingsScene {
-                            MiuixListScaffold(title = "版本更新", navigationIcon = {
-                                top.yukonga.miuix.kmp.basic.TextButton(text = "返回", onClick = { finish() })
-                            }) { item { com.github.wekite.ui.content.liquid.LiquidGlassCard { UpdateSection(this@SettingsActivity) } } }
+                            val bottomInset = contentBottomInset(hasFloatingBar = false)
+                            MiuixListScaffold(
+                                title = "版本更新",
+                                navigationIcon = { SettingsBackButton(onClick = { finish() }) },
+                            ) {
+                                item {
+                                    Spacer(Modifier.height(12.dp))
+                                    LiquidGlassCard { UpdateSection(this@SettingsActivity) }
+                                }
+                                item { Spacer(Modifier.height(bottomInset)) }
+                            }
                         }
                     } else SettingsRoot(onFinish = { finish() }, showUpdates = false)
                 }
@@ -164,7 +215,7 @@ val FEATURE_CATEGORIES = listOf(
 )
 
 // ---------------------------------------------------------------------------
-//  Root: three-tab pager + floating bottom bar, with category drill-down
+//  Root: two-tab pager + floating bottom bar, with category & section drill-down
 // ---------------------------------------------------------------------------
 
 /** Navigation targets for the Settings activity's stack. */
@@ -177,6 +228,21 @@ private sealed interface SettingsNavTarget {
 
 @Composable
 private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
+    val activity = LocalComponentActivity.current
+    val instanceState = remember { InstanceEnabledStateHolder(InstanceRuntime.enabled()) }
+    var welcomeDismissedForSession by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(activity, instanceState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                instanceState.refresh()
+                SettingsFeatureToggleBus.notifyChanged()
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+
     val stack = remember {
         mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main).apply {
             if (showUpdates) add(SettingsNavTarget.Section(SettingsSection.Updates))
@@ -185,39 +251,48 @@ private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
     val pagerState = rememberPagerState(pageCount = { TAB_ITEMS.size })
     val scope = rememberCoroutineScope()
 
-    MiuixStackNavigator(stack = stack, onExitRoot = onFinish) { screen, push, pop ->
-        LiquidSettingsScene {
-            if (!showUpdates && screen == SettingsNavTarget.Main) ProjectWelcomeDialog()
-            when (screen) {
-                SettingsNavTarget.Main -> MainPagerScreen(
-                    pagerState = pagerState,
-                    onOpenCategory = { push(SettingsNavTarget.Category(it)) },
-                    onOpenLicense = { push(SettingsNavTarget.License) },
-                    onOpenSection = { push(SettingsNavTarget.Section(it)) },
-                )
+    CompositionLocalProvider(LocalInstanceEnabledState provides instanceState) {
+        MiuixStackNavigator(stack = stack, onExitRoot = onFinish) { screen, push, pop ->
+            val isTopScreen = screen == stack.lastOrNull()
+            CompositionLocalProvider(LocalIsTopSettingsScreen provides isTopScreen) {
+                LiquidSettingsScene {
+                    if (!showUpdates && screen == SettingsNavTarget.Main) {
+                        ProjectWelcomeDialog(
+                            dismissedForSession = welcomeDismissedForSession,
+                            onDismissForSession = { welcomeDismissedForSession = true },
+                        )
+                    }
+                    when (screen) {
+                        SettingsNavTarget.Main -> MainPagerScreen(
+                            pagerState = pagerState,
+                            onOpenCategory = { push(SettingsNavTarget.Category(it)) },
+                            onOpenLicense = { push(SettingsNavTarget.License) },
+                            onOpenSection = { push(SettingsNavTarget.Section(it)) },
+                        )
 
-                is SettingsNavTarget.Category -> CategoryDetailScreen(
-                    categoryName = screen.name,
-                    onBack = pop,
-                )
+                        is SettingsNavTarget.Category -> CategoryDetailScreen(
+                            categoryName = screen.name,
+                            onBack = pop,
+                        )
 
-                is SettingsNavTarget.Section -> SettingsPager(
-                    section = screen.section,
-                    onBack = pop,
-                    onOpenLicense = { push(SettingsNavTarget.License) },
-                )
+                        is SettingsNavTarget.Section -> SettingsPager(
+                            section = screen.section,
+                            onBack = pop,
+                            onOpenLicense = { push(SettingsNavTarget.License) },
+                            onOpenSection = { push(SettingsNavTarget.Section(it)) },
+                        )
 
-                SettingsNavTarget.License -> LicenseScreen(
-                    onBack = pop,
-                )
+                        SettingsNavTarget.License -> LicenseScreen(
+                            onBack = pop,
+                        )
+                    }
+                }
             }
         }
     }
 
     // Back unwinds one level at a time: sub-screens first (handled by the navigator's own
-    // predictive-back pop), then the home tab, then finish. Enabled only at the stack root so
-    // this handler never shadows the navigator's — it is registered later, so it would
-    // otherwise win and collapse the stack and the tab in a single press.
+    // predictive-back pop), then the first tab, then finish.
     BackHandler(enabled = stack.size == 1 && pagerState.currentPage != 0) {
         scope.launch { pagerState.animateScrollToPage(0) }
     }
@@ -253,7 +328,10 @@ private fun MainPagerScreen(
             ) { page ->
                 when (page) {
                     0 -> FeaturesPager(onOpenCategory = onOpenCategory)
-                    else -> SettingsPager(onOpenLicense = onOpenLicense)
+                    else -> SettingsPager(
+                        onOpenLicense = onOpenLicense,
+                        onOpenSection = onOpenSection,
+                    )
                 }
             }
         }
@@ -293,6 +371,7 @@ private fun MainPagerScreen(
             // settledPage — settledPage only updates when animateScrollToPage fully
             // finishes, so the icon would fill a beat after the pill has arrived.
             val target = pagerState.targetPage
+            val reducedMotion = LocalReducedMotion.current
             TAB_ITEMS.forEachIndexed { index, item ->
                 FloatingBottomBarItem(
                     onClick = {
@@ -303,7 +382,7 @@ private fun MainPagerScreen(
                 ) {
                     Crossfade(
                         targetState = index == target,
-                        animationSpec = tween(200),
+                        animationSpec = tween(if (reducedMotion) 0 else 150),
                         label = "navIcon",
                     ) { selected ->
                         M3Icon(
@@ -315,9 +394,10 @@ private fun MainPagerScreen(
                         text = item.label,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
+                        fontWeight = if (index == target) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Visible
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -332,8 +412,30 @@ private val TAB_ITEMS = listOf(
     NavItem("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
 )
 
-/** Bottom padding so scrollable content clears the floating bar. */
-val CONTENT_BOTTOM_INSET = 88.dp
+/** Legacy constant kept for compatibility; prefer [contentBottomInset] for system bar awareness. */
+val CONTENT_BOTTOM_INSET = 92.dp
+
+/** Computes dynamic bottom clearance respecting system navigation bars and optional floating bar. */
+@Composable
+internal fun contentBottomInset(hasFloatingBar: Boolean = true): Dp {
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+    return SettingsUiLogic.computeBottomInsetDp(navBottomDp, hasFloatingBar).dp
+}
+
+/** Unified top-bar back button across all detail/sub-screens. */
+@Composable
+internal fun SettingsBackButton(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.Outlined.Arrow_back,
+            contentDescription = "返回",
+            tint = MiuixTheme.colorScheme.onBackground,
+        )
+    }
+}
 
 internal val SettingsHeaderShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
 
@@ -383,22 +485,38 @@ fun MiuixListScaffold(
 
 // ---------------------------------------------------------------------------
 //  Grouped card: emit each row as its own LazyColumn item so the list stays
-//  virtualized, while the per-corner squircle background makes the rows read as
-//  one continuous card (round top on the first row, round bottom on the last).
+//  virtualized, while continuous perimeter strokes make rows read as one card.
 // ---------------------------------------------------------------------------
 
-/** Keeps long lists lazy, with a lightweight glass surface on each virtualized row. */
+/** Keeps long lists lazy, with a seamless grouped glass surface on each virtualized row. */
 @Composable
-fun Modifier.groupedCardItem(index: Int, count: Int): Modifier {
-    val top = if (index == 0) 26.dp else 0.dp
-    val bottom = if (index == count - 1) 26.dp else 0.dp
-    return fillMaxWidth()
-        .settingsGlassSurface(RoundedCornerShape(top, top, bottom, bottom), useLens = false)
-}
+fun Modifier.groupedCardItem(index: Int, count: Int): Modifier =
+    fillMaxWidth().groupedGlassSurface(index, count)
 
 // ---------------------------------------------------------------------------
-//  Shared feature row (miuix) — used by category detail and search
+//  Shared feature row (miuix) — used by category detail, search, and sections
 // ---------------------------------------------------------------------------
+
+/**
+ * Unified feature entry that renders [FeatureRow] together with the feature's custom [BaseFeature.Ui]
+ * only while its host screen is at the top of the navigation stack (preventing duplicate dialogs when
+ * multiple screens remain composed simultaneously).
+ */
+@Composable
+internal fun FeatureEntryRow(
+    item: BaseFeature,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    FeatureRow(
+        item = item,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
+    if (LocalIsTopSettingsScreen.current) {
+        item.Ui()
+    }
+}
 
 @Composable
 fun FeatureRow(
@@ -406,24 +524,33 @@ fun FeatureRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    if (item !is SwitchFeature) {
+        BasicComponent(
+            title = item.name,
+            summary = item.description.ifBlank { null },
+        )
+        return
+    }
+
     val context = LocalComponentActivity.current
     val configKey = item.name
+    val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
-    DisposableEffect(configKey) {
-        (item as SwitchFeature).setToggleCompletionCallback { onCheckedChange(item.isEnabled) }
-        onDispose {}
+    DisposableEffect(item, configKey) {
+        val callback = Runnable { latestOnCheckedChange(item.isEnabled) }
+        item.addToggleCompletionCallback(callback)
+        onDispose { item.removeToggleCompletionCallback(callback) }
     }
 
     fun toggle(requested: Boolean) {
-        item as SwitchFeature
-        if (!com.github.wekite.loader.target.InstanceRuntime.enabled()) {
-            com.github.wekite.utils.android.showToast(context, "请先启用当前微信实例并自行重启微信")
+        if (!InstanceRuntime.enabled()) {
+            showToast(context, "请先启用当前微信实例并自行重启微信")
             return
         }
         if (item.onBeforeToggle(requested, context)) {
             WePrefs.putBool(configKey, requested)
             item.isEnabled = requested
-            onCheckedChange(requested)
+            latestOnCheckedChange(requested)
         }
     }
 
@@ -442,28 +569,34 @@ fun FeatureRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.name,
+                    modifier = Modifier.weight(1f, fill = false),
                     fontSize = MiuixTheme.textStyles.headline1.fontSize,
                     fontWeight = FontWeight.Medium,
                     color = BasicComponentDefaults.titleColor().color,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
                 Icon(
                     imageVector = MaterialSymbols.Outlined.Settings,
-                    contentDescription = "Configurable",
+                    contentDescription = "可配置功能",
                     modifier = Modifier
                         .padding(end = if (!item.noSwitchWidget) 8.dp else 0.dp)
-                        .size(20.dp),
+                        .size(18.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            Text(
-                text = item.description,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = BasicComponentDefaults.summaryColor().color,
-            )
+            if (item.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.description,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    color = BasicComponentDefaults.summaryColor().color,
+                )
+            }
         }
 
-        is SwitchFeature -> SwitchPreference(
+        else -> SwitchPreference(
             title = item.name,
             summary = item.description,
             checked = checked,

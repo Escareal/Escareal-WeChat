@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -17,7 +19,9 @@ fun MiuixSmallTitle(
     insideMargin: PaddingValues = PaddingValues(14.dp, 8.dp)
 ) {
     Text(
-        modifier = modifier.padding(insideMargin),
+        modifier = modifier
+            .semantics { heading() }
+            .padding(insideMargin),
         text = text,
         style = MiuixTheme.textStyles.subtitle,
         color = textColor,

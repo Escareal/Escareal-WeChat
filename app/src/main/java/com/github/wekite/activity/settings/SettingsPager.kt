@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Account_circle
-import com.composables.icons.materialsymbols.outlined.Arrow_back
 import com.composables.icons.materialsymbols.outlined.Block
 import com.composables.icons.materialsymbols.outlined.Brightness_medium
 import com.composables.icons.materialsymbols.outlined.Build_circle
@@ -56,6 +55,7 @@ import com.composables.icons.materialsymbols.outlined.Contrast
 import com.composables.icons.materialsymbols.outlined.Delete_forever
 import com.composables.icons.materialsymbols.outlined.Download
 import com.composables.icons.materialsymbols.outlined.Frame_bug
+import com.composables.icons.materialsymbols.outlined.Info
 import com.composables.icons.materialsymbols.outlined.Label
 import com.composables.icons.materialsymbols.outlined.License
 import com.composables.icons.materialsymbols.outlined.Notifications
@@ -84,6 +84,7 @@ import com.github.wekite.features.items.chat.AntiMessageRecall
 import com.github.wekite.features.items.chat.GroupKeywordAlerts
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.content.MiuixSmallTitle
+import com.github.wekite.ui.content.liquid.GlassDivider
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.utils.theme.AppColorSpec
 import com.github.wekite.ui.utils.theme.AppPaletteStyle
@@ -150,6 +151,7 @@ fun SettingsPager(
     onOpenLicense: () -> Unit,
     section: SettingsSection? = null,
     onBack: (() -> Unit)? = null,
+    onOpenSection: ((SettingsSection) -> Unit)? = null,
 ) {
     val context = LocalComponentActivity.current
 
@@ -158,20 +160,33 @@ fun SettingsPager(
 
     ClearConfigDialog(show = showClearConfirm, onDismiss = { showClearConfirm = false })
     ResetAdapterDialog(show = showResetAdapter, onDismiss = { showResetAdapter = false })
+    val bottomInset = contentBottomInset(hasFloatingBar = section == null)
 
     MiuixListScaffold(
         title = section?.title ?: "设置",
-        navigationIcon = onBack?.let { back -> { TextButton(text = "返回", onClick = back) } },
+        navigationIcon = onBack?.let { back -> { SettingsBackButton(onClick = back) } },
     ) {
         if (section == null) {
-        // Account info card — shown at top of Settings tab.
-        item {
-            Spacer(Modifier.height(12.dp))
-            AccountGlassCard()
-            InstanceSelectionCard()
-        }
+            // Account info & instance isolation cards — shown at top of Settings tab.
+            item {
+                Spacer(Modifier.height(12.dp))
+                AccountGlassCard()
+                InstanceSelectionCard()
+            }
 
-
+            if (onOpenSection != null) {
+                item {
+                    MiuixSmallTitle(text = "工具", modifier = Modifier.padding(top = 12.dp))
+                    LiquidGlassCard {
+                        PrefArrow(
+                            title = SettingsSection.Friends.title,
+                            summary = SettingsSection.Friends.summary,
+                            icon = SettingsSection.Friends.icon,
+                            onClick = { onOpenSection(SettingsSection.Friends) },
+                        )
+                    }
+                }
+            }
         }
 
         if (section != null) {
@@ -194,11 +209,12 @@ fun SettingsPager(
         }
         if (feature != null) {
             item {
-                var checked by remember(feature) {
-                    mutableStateOf(WePrefs.getBoolOrDef(feature.name, feature.defaultEnabled))
-                }
                 LiquidGlassCard {
-                    FeatureRow(item = feature, checked = checked, onCheckedChange = { checked = it })
+                    FeatureEntryRow(
+                        item = feature,
+                        checked = featureChecked(feature),
+                        onCheckedChange = { SettingsFeatureToggleBus.notifyChanged() },
+                    )
                 }
             }
         }
@@ -228,11 +244,13 @@ fun SettingsPager(
                         summary = "默认关闭。开启后部分增强功能会直接读取/修改当前微信用户的聊天、联系人或朋友圈数据库；仅作用于当前微信用户，不会上传。改动需重启微信生效。",
                         icon = MaterialSymbols.Outlined.Block,
                     )
+                    GlassDivider()
                     PrefSwitch(
                         key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
                         title = "允许核心消息读取",
                         summary = "默认开启。供防撤回、关键词、自动缓存和群聊免打扰等功能读取当前微信用户的消息表；关闭后相关功能会停用。仅当前用户，不上传。",
                         icon = MaterialSymbols.Outlined.Block,
+                        default = true,
                     )
                 }
             }
@@ -249,18 +267,21 @@ fun SettingsPager(
                         summary = "仅用于本地故障定位；保持关闭以减少写盘",
                         icon = MaterialSymbols.Outlined.Frame_bug,
                     )
+                    GlassDivider()
                     PrefSwitch(
                         key = Preferences.SHOW_STARTUP_TOAST,
                         title = "显示加载完成 Toast",
                         summary = "全部功能加载完成后显示 Toast 提示",
                         icon = MaterialSymbols.Outlined.Notifications,
                     )
+                    GlassDivider()
                     PrefSwitch(
                         key = Preferences.NO_DEX_RESOLVE,
                         title = "禁用版本适配",
                         summary = "不弹出 DEX 查找对话框，未适配功能将不会被加载",
                         icon = MaterialSymbols.Outlined.Block,
                     )
+                    GlassDivider()
                     PrefArrow(
                         title = "重置适配信息",
                         summary = "清除 DEX 缓存, 等待下次启动时重新适配",
@@ -292,12 +313,14 @@ fun SettingsPager(
                         icon = MaterialSymbols.Outlined.Upload,
                         onClick = { exportConfig(context) },
                     )
+                    GlassDivider()
                     PrefArrow(
                         title = "导入配置",
                         summary = "从 JSON 导入模块配置; JSON 中的配置将会与现有配置合并, 覆盖所有已存在的配置",
                         icon = MaterialSymbols.Outlined.Download,
                         onClick = { importConfig(context) },
                     )
+                    GlassDivider()
                     PrefArrow(
                         title = "清除配置",
                         summary = "清除全部模块配置 (警告: 此操作不可逆!)",
@@ -318,7 +341,13 @@ fun SettingsPager(
                         summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.COMMIT_HASH}",
                         icon = MaterialSymbols.Outlined.Label,
                     )
-                    PrefArrow(title = "构建提交时间", summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true), icon = MaterialSymbols.Outlined.Build_circle)
+                    GlassDivider()
+                    PrefArrow(
+                        title = "构建提交时间",
+                        summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true),
+                        icon = MaterialSymbols.Outlined.Build_circle,
+                    )
+                    GlassDivider()
                     PrefArrow(
                         title = "开放源代码许可",
                         summary = "本项目使用的开放源代码库许可",
@@ -329,7 +358,7 @@ fun SettingsPager(
             }
         }
 
-        item { Spacer(Modifier.height(CONTENT_BOTTOM_INSET)) }
+        item { Spacer(Modifier.height(bottomInset)) }
     }
 }
 
@@ -500,7 +529,29 @@ internal fun UpdateSection(context: ComponentActivity) {
                 summary = "下载完成后会校验 SHA-256 和 APK 签名证书。",
                 startAction = { PrefIcon(MaterialSymbols.Outlined.Download) },
             )
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            val fraction = (s.progress.coerceIn(0, 100)) / 100f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.primary),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 TextButton(
                     text = if (s.paused) "继续" else "暂停",
                     onClick = {
@@ -530,7 +581,11 @@ internal fun UpdateSection(context: ComponentActivity) {
                 summary = "文件已核对 SHA-256 和签名。若系统要求安装授权，请授权后返回此页，再打开安装器确认。",
                 startAction = { PrefIcon(MaterialSymbols.Outlined.Build_circle) },
             )
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
                 TextButton(
                     text = "打开系统安装器",
                     onClick = {
@@ -551,23 +606,49 @@ internal fun UpdateSection(context: ComponentActivity) {
                 summary = s.message,
                 startAction = { PrefIcon(MaterialSymbols.Outlined.Close) },
             )
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
                 TextButton(
                     text = "重试检查",
                     onClick = check,
                     modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }
     }
 
-    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        TextButton(
-            text = "检查更新",
-            onClick = check,
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-        )
+    val phase = when (state) {
+        UpdateUiState.Idle -> SettingsUiLogic.UpdatePhase.IDLE
+        UpdateUiState.Checking -> SettingsUiLogic.UpdatePhase.CHECKING
+        UpdateUiState.NoUpdate -> SettingsUiLogic.UpdatePhase.NO_UPDATE
+        is UpdateUiState.Available -> SettingsUiLogic.UpdatePhase.AVAILABLE
+        is UpdateUiState.Downloading -> SettingsUiLogic.UpdatePhase.DOWNLOADING
+        is UpdateUiState.Ready -> SettingsUiLogic.UpdatePhase.READY
+        is UpdateUiState.Error -> SettingsUiLogic.UpdatePhase.ERROR
+    }
+    val checkButton = SettingsUiLogic.updateCheckButtonSpec(phase)
+    if (checkButton.visible) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            TextButton(
+                text = checkButton.label,
+                enabled = checkButton.enabled,
+                onClick = check,
+                modifier = Modifier.weight(1f),
+                colors = if (phase == SettingsUiLogic.UpdatePhase.IDLE || phase == SettingsUiLogic.UpdatePhase.NO_UPDATE) {
+                    ButtonDefaults.textButtonColorsPrimary()
+                } else {
+                    ButtonDefaults.textButtonColors()
+                },
+            )
+        }
     }
 }
 
@@ -742,9 +823,9 @@ private fun PrefSwitch(
     icon: ImageVector,
     default: Boolean = false,
 ) {
-    // Must match the default declared on the matching `prefOption`, otherwise the switch shows
-    // "off" for a preference that is actually on until the user toggles it once.
-    var checked by remember(key, default) { mutableStateOf(WePrefs.getBoolOrDef(key, default)) }
+    // Keyed on shared preference revision so config import/clear immediately refreshes persisted values.
+    val revision = SettingsFeatureToggleBus.revision
+    var checked by remember(key, default, revision) { mutableStateOf(WePrefs.getBoolOrDef(key, default)) }
     SwitchPreference(
         title = title,
         summary = summary,
@@ -842,9 +923,9 @@ private fun exportConfig(context: Context) {
                         fos.writer().use { it.write(exportJson) }
                     }
                 }.onFailure {
-                    showToastSuspend("导出失败!")
+                    showToastSuspend("导出失败，请检查存储权限后重试")
                     WeLogger.e("WePrefs", "failed to export", it)
-                }.onSuccess { showToastSuspend("导出成功") }
+                }.onSuccess { showToastSuspend("配置已导出") }
                 withContext(Dispatchers.Main) { finish() }
             }
         }
@@ -892,9 +973,12 @@ private fun importConfig(context: Context) {
                         }
                     }
                 }.onFailure {
-                    showToastSuspend("导入失败!")
+                    showToastSuspend("导入失败，请确认文件为有效 JSON 配置")
                     WeLogger.e("WePrefs", "failed to import", it)
-                }.onSuccess { showToastSuspend("导入成功") }
+                }.onSuccess {
+                    withContext(Dispatchers.Main) { SettingsFeatureToggleBus.notifyChanged() }
+                    showToastSuspend("配置已导入，部分配置需重启微信生效")
+                }
                 withContext(Dispatchers.Main) { finish() }
             }
         }
@@ -910,16 +994,18 @@ private fun importConfig(context: Context) {
 private fun ClearConfigDialog(show: Boolean, onDismiss: () -> Unit) {
     MiuixConfirmDialog(
         show = show,
-        title = "清除模块配置",
-        message = "确定清除配置? (警告: 此操作不可逆!)",
-        confirmText = "清除",
+        title = "清除全部模块配置",
+        message = "将清空当前微信实例的所有偏好设置与功能开关，此操作不可恢复。清除后部分配置需重启微信生效。",
+        confirmText = "清除全部配置",
+        isDestructive = true,
         onDismiss = onDismiss,
         onConfirm = {
             onDismiss()
             CoroutineScope(Dispatchers.IO).launch {
-                showToastSuspend("正在清除...")
+                showToastSuspend("正在清除…")
                 WePrefs.default.clear()
-                showToastSuspend("清除成功!")
+                withContext(Dispatchers.Main) { SettingsFeatureToggleBus.notifyChanged() }
+                showToastSuspend("配置已清除，部分配置需重启微信生效")
             }
         },
     )
@@ -929,16 +1015,17 @@ private fun ClearConfigDialog(show: Boolean, onDismiss: () -> Unit) {
 private fun ResetAdapterDialog(show: Boolean, onDismiss: () -> Unit) {
     MiuixConfirmDialog(
         show = show,
-        title = "重置适配信息",
-        message = "这将删除所有的 DEX 适配信息, 宿主重启后需要重新适配。\n确定清除吗?",
-        confirmText = "清除",
+        title = "重置 DEX 适配缓存",
+        message = "将删除全部 DEX 适配缓存，下次重启微信时会重新执行版本适配。",
+        confirmText = "重置适配缓存",
+        isDestructive = true,
         onDismiss = onDismiss,
         onConfirm = {
             onDismiss()
             CoroutineScope(Dispatchers.IO).launch {
-                showToastSuspend("正在清除...")
+                showToastSuspend("正在清除…")
                 val ok = DexCacheManager.clearAllCache()
-                showToastSuspend(if (ok) "已清除，重启微信后重新适配" else "清除失败：需要 Root 权限")
+                showToastSuspend(if (ok) "适配缓存已清除，重启微信后重新适配" else "清除失败，请检查 Root 权限后重试")
             }
         },
     )
@@ -953,14 +1040,42 @@ private fun MiuixConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     dismissText: String = "取消",
+    isDestructive: Boolean = false,
 ) {
+    val scheme = MiuixTheme.colorScheme
     WindowDialog(show = show, title = title, onDismissRequest = onDismiss) {
-        Column {
-            Text(text = message)
-            Spacer(Modifier.height(20.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isDestructive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(scheme.error.copy(alpha = 0.12f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Outlined.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = scheme.error,
+                    )
+                    Text(
+                        text = "不可逆操作，请确认后再继续",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.error,
+                    )
+                }
+            }
+            Text(text = message, lineHeight = 20.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 TextButton(text = dismissText, onClick = onDismiss, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(20.dp))
                 TextButton(
                     text = confirmText,
                     onClick = onConfirm,
@@ -980,6 +1095,7 @@ private fun MiuixConfirmDialog(
 @Composable
 fun LicenseScreen(onBack: () -> Unit) {
     val resources = LocalResources.current
+    val bottomInset = contentBottomInset(hasFloatingBar = false)
     val libraries = remember(resources) {
         val json = resources.openRawResource(R.raw.aboutlibraries)
             .bufferedReader()
@@ -1000,15 +1116,7 @@ fun LicenseScreen(onBack: () -> Unit) {
 
     MiuixListScaffold(
         title = "开放源代码库",
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = MaterialSymbols.Outlined.Arrow_back,
-                    contentDescription = "返回",
-                    tint = MiuixTheme.colorScheme.onBackground,
-                )
-            }
-        },
+        navigationIcon = { SettingsBackButton(onClick = onBack) },
     ) {
         item {
             TextField(
@@ -1048,17 +1156,13 @@ fun LicenseScreen(onBack: () -> Unit) {
 
         if (filtered.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "找不到「$query」的结果",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                EmptyStateGlassCard(
+                    icon = MaterialSymbols.Outlined.Search,
+                    title = "未找到与「${query.trim()}」匹配的开源库",
+                    subtitle = "尝试更换关键词，或清除搜索查看全部依赖许可。",
+                    actionLabel = "清除搜索",
+                    onAction = { queryState.clearText() },
+                )
             }
         } else {
             items(filtered, key = { it.uniqueId }) { library ->
@@ -1066,7 +1170,7 @@ fun LicenseScreen(onBack: () -> Unit) {
             }
         }
 
-        item { Spacer(Modifier.height(CONTENT_BOTTOM_INSET)) }
+        item { Spacer(Modifier.height(bottomInset)) }
     }
 }
 

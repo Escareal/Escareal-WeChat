@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.utils.TargetProcesses
 import com.github.wekite.utils.WeLogger
+import java.util.concurrent.CopyOnWriteArraySet
 
 abstract class SwitchFeature : BaseFeature() {
 
@@ -48,6 +49,7 @@ abstract class SwitchFeature : BaseFeature() {
         }
 
     private var toggleCompletionCallback: Runnable? = null
+    private val toggleCompletionCallbacks = CopyOnWriteArraySet<Runnable>()
 
     open fun onBeforeToggle(newState: Boolean, context: Context): Boolean = true
 
@@ -55,9 +57,18 @@ abstract class SwitchFeature : BaseFeature() {
         toggleCompletionCallback = callback
     }
 
+    fun addToggleCompletionCallback(callback: Runnable) {
+        toggleCompletionCallbacks.add(callback)
+    }
+
+    fun removeToggleCompletionCallback(callback: Runnable) {
+        toggleCompletionCallbacks.remove(callback)
+    }
+
     fun applyToggle(newState: Boolean) {
         WePrefs.putBool(name, newState)
         isEnabled = newState
         toggleCompletionCallback?.run()
+        toggleCompletionCallbacks.forEach { it.run() }
     }
 }
