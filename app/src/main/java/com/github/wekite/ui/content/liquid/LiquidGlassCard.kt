@@ -70,7 +70,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal val LocalSettingsGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalSettingsLensEnabled = staticCompositionLocalOf { false }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
-private val CardShape = RoundedCornerShape(24.dp)
+private val CardShape = RoundedCornerShape(26.dp)
 
 private fun Context.findLifecycleOwner(): LifecycleOwner? {
     var current: Context? = this
@@ -150,8 +150,11 @@ private fun rememberReducedMotion(): Boolean {
 
 /** Captures only the native settings artwork. No app content or screenshots are sampled. */
 @Composable
-internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
-    val dark = ThemeSettings.themeMode.resolve()
+internal fun LiquidSettingsScene(
+    darkOverride: Boolean? = null,
+    content: @Composable () -> Unit,
+) {
+    val dark = darkOverride ?: ThemeSettings.themeMode.resolve()
     val scheme = MiuixTheme.colorScheme
     val isPowerSave = rememberPowerSaveMode()
     val reducedMotion = rememberReducedMotion()

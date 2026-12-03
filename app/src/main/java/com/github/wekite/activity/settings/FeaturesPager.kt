@@ -49,7 +49,12 @@ import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.content.MiuixSmallTitle
 import com.github.wekite.ui.content.liquid.GlassDivider
+import com.github.wekite.ui.content.liquid.LiquidButtonStyle
+import com.github.wekite.ui.content.liquid.LiquidGlassBadge
+import com.github.wekite.ui.content.liquid.LiquidGlassButton
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
+import com.github.wekite.ui.content.liquid.LiquidGlassIconWell
+import com.github.wekite.ui.content.liquid.LiquidGlassSearchBar
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -157,31 +162,11 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
 
     MiuixListScaffold(title = "功能") {
         item {
-            TextField(
+            LiquidGlassSearchBar(
                 state = queryState,
-                modifier = Modifier
-                    .padding(top = 12.dp)
-                    .fillMaxWidth(),
-                label = "搜索功能名称或说明",
-                leadingIcon = {
-                    Icon(
-                        imageVector = MaterialSymbols.Outlined.Search,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                },
-                trailingIcon = {
-                    if (searching) {
-                        IconButton(onClick = { queryState.clearText() }) {
-                            Icon(
-                                imageVector = MaterialSymbols.Outlined.Close,
-                                contentDescription = "清除搜索",
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                },
+                placeholder = "搜索功能名称或说明",
+                onClear = { queryState.clearText() },
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
 
@@ -280,6 +265,16 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
     }
 }
 
+private fun categoryAccentColor(categoryId: String, dark: Boolean, fallback: Color): Color = when (categoryId) {
+    "界面美化" -> if (dark) Color(0xFF5AC8FA) else Color(0xFF007AFF)
+    "聊天" -> if (dark) Color(0xFF30D158) else Color(0xFF1F9D45)
+    "去广告" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFD97706)
+    "朋友圈" -> if (dark) Color(0xFFD49BFF) else Color(0xFF7C3AED)
+    "小程序" -> if (dark) Color(0xFF64D2FF) else Color(0xFF0284C7)
+    "系统与隐私" -> if (dark) Color(0xFF93A8FF) else Color(0xFF4338CA)
+    else -> fallback
+}
+
 @Composable
 private fun CategoryGlassTile(
     tile: CategoryTileSpec,
@@ -288,16 +283,7 @@ private fun CategoryGlassTile(
 ) {
     val dark = ThemeSettings.themeMode.resolve()
     val scheme = MiuixTheme.colorScheme
-    val badgeBg = when {
-        tile.emphasized -> scheme.primary.copy(alpha = if (dark) 0.28f else 0.16f)
-        tile.active -> scheme.primary.copy(alpha = if (dark) 0.22f else 0.13f)
-        else -> scheme.primary.copy(alpha = if (dark) 0.14f else 0.09f)
-    }
-    val badgeBorder = if (tile.emphasized || tile.active) {
-        scheme.primary.copy(alpha = if (dark) 0.42f else 0.26f)
-    } else {
-        Color.White.copy(alpha = if (dark) 0.12f else 0.48f)
-    }
+    val accent = categoryAccentColor(tile.id, dark, scheme.primary)
 
     LiquidGlassCard(
         modifier = modifier.semantics(mergeDescendants = true) {},
@@ -306,8 +292,8 @@ private fun CategoryGlassTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 132.dp)
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .defaultMinSize(minHeight = 134.dp)
+                .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -315,48 +301,41 @@ private fun CategoryGlassTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(badgeBg)
-                        .border(1.dp, badgeBorder, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = tile.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = scheme.primary,
-                    )
-                }
+                LiquidGlassIconWell(
+                    icon = tile.icon,
+                    accent = accent,
+                    dark = dark,
+                    size = 44.dp,
+                    iconSize = 23.dp,
+                    cornerRadius = 12.dp,
+                    active = tile.active || tile.emphasized,
+                )
                 if (tile.active) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 4.dp, end = 2.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primary),
+                    LiquidGlassBadge(
+                        text = "已启用",
+                        accent = accent,
+                        dark = dark,
+                        showDot = true,
                     )
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = tile.title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.onBackground,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = tile.subtitle,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     fontSize = 12.sp,
-                    color = if (tile.active) scheme.primary else scheme.onSurfaceVariantSummary,
+                    color = if (tile.active) accent else scheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -403,9 +382,10 @@ internal fun EmptyStateGlassCard(
             )
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(6.dp))
-                TextButton(
+                LiquidGlassButton(
                     text = actionLabel,
                     onClick = onAction,
+                    style = LiquidButtonStyle.PRIMARY,
                 )
             }
         }

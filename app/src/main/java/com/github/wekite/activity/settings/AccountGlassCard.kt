@@ -59,6 +59,7 @@ import com.github.wekite.loader.target.InstanceControl
 import com.github.wekite.loader.target.InstanceRuntime
 import com.github.wekite.loader.target.WeChatTargets
 import com.github.wekite.ui.content.liquid.GlassDivider
+import com.github.wekite.ui.content.liquid.LiquidGlassBadge
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import kotlinx.coroutines.CancellationException

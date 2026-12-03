@@ -119,12 +119,26 @@ object CustomBackgroundAndSplash : ClickableFeature() {
     private var splashMediaPath by prefOption("custom_splash_path", "")
     private var splashDurationMs by prefOption("custom_splash_duration_ms", 2600)
 
-    private data class PlayerHolder(val player: MediaPlayer, val surface: Surface)
+    private data class PlayerHolder(
+        val player: MediaPlayer,
+        val surface: Surface,
+        @Volatile var prepared: Boolean = false,
+        @Volatile var shouldPlay: Boolean = true,
+    )
+
+    private data class WatcherEntry(
+        val root: ViewGroup,
+        val listener: android.view.ViewTreeObserver.OnGlobalLayoutListener,
+        var currentChatRoot: ViewGroup? = null,
+    )
 
     private val splashShownForProcess = AtomicBoolean(false)
     private val activePlayers = WeakHashMap<View, PlayerHolder>()
-    private val chatVisibilityWatchers = WeakHashMap<Activity, Boolean>()
+    private val chatVisibilityWatchers = WeakHashMap<Activity, WatcherEntry>()
     private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
+    private val decodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Escareal-BgDecode").apply { isDaemon = true }
+    }
 
     private fun parseMode(name: String): BgMode =
         runCatching { BgMode.valueOf(name) }.getOrDefault(BgMode.OFF)
@@ -169,12 +183,14 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             override fun onActivityPaused(activity: Activity) {
                 val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
                 if (contentRoot != null) {
-                    activePlayers[contentRoot]?.player?.let { mp ->
-                        runCatching { if (mp.isPlaying) mp.pause() }
+                    activePlayers[contentRoot]?.let { holder ->
+                        holder.shouldPlay = false
+                        runCatching { if (holder.player.isPlaying) holder.player.pause() }
                     }
                     findChattingLayout(contentRoot)?.let { chatLayout ->
-                        activePlayers[chatLayout]?.player?.let { mp ->
-                            runCatching { if (mp.isPlaying) mp.pause() }
+                        activePlayers[chatLayout]?.let { holder ->
+                            holder.shouldPlay = false
+                            runCatching { if (holder.player.isPlaying) holder.player.pause() }
                         }
                     }
                 }
@@ -184,7 +200,7 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
             override fun onActivityDestroyed(activity: Activity) {
-                chatVisibilityWatchers.remove(activity)
+                unregisterWatcher(activity)
                 val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
                 if (contentRoot != null) {
                     releasePlayer(contentRoot)
@@ -196,11 +212,22 @@ object CustomBackgroundAndSplash : ClickableFeature() {
         app.registerActivityLifecycleCallbacks(cb)
     }
 
+    private fun unregisterWatcher(activity: Activity) {
+        chatVisibilityWatchers.remove(activity)?.let { entry ->
+            runCatching {
+                val vto = entry.root.viewTreeObserver
+                if (vto.isAlive) vto.removeOnGlobalLayoutListener(entry.listener)
+            }
+            entry.currentChatRoot?.let(::releasePlayer)
+        }
+    }
+
     private fun tryShowSplash(activity: Activity) {
         if (activity.javaClass.name != "com.tencent.mm.ui.LauncherUI") return
         if (!splashEnabled || splashMediaPath.isBlank()) return
         if (splashShownForProcess.compareAndSet(false, true)) {
             activity.window?.decorView?.post {
+                if (lifecycleCallbacks == null || activity.isFinishing || activity.isDestroyed) return@post
                 runCatching { showCustomSplashOverlay(activity, File(splashMediaPath)) }
                     .onFailure { WeLogger.w(TAG, "custom splash failed", it) }
             }
@@ -209,25 +236,53 @@ object CustomBackgroundAndSplash : ClickableFeature() {
 
     /**
      * WeChat 8.0.80 opens chats inside LauncherUI via ChattingUILayout (not a separate Activity).
-     * Watch ChattingUILayout visibility so Chat Background & Live Photo play-once trigger reliably.
+     * Tracks the actual visible ChattingUILayout instance so replacements, resumes, and Live Photo
+     * play-once transitions all stay synchronized and cleanly unregistered on disable/destroy.
      */
     private fun attachChatFragmentWatcher(activity: Activity) {
-        if (chatVisibilityWatchers[activity] == true) return
+        val existingEntry = chatVisibilityWatchers[activity]
+        if (existingEntry != null) {
+            // Re-activate currently visible chat when LauncherUI resumes from background.
+            val currentChat = findChattingLayout(existingEntry.root)
+            if (currentChat != null && currentChat.isShown && currentChat.width > 0 && currentChat.height > 0) {
+                applyBackgroundToHost(activity, currentChat, parseMode(chatModeName), chatMediaPath, isChat = true)
+            }
+            return
+        }
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        chatVisibilityWatchers[activity] = true
-        var lastVisible = false
-        contentRoot.viewTreeObserver.addOnGlobalLayoutListener {
+        var entryRef: WatcherEntry? = null
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            if (lifecycleCallbacks == null) return@OnGlobalLayoutListener
+            val entry = entryRef ?: return@OnGlobalLayoutListener
             val chatRoot = findChattingLayout(contentRoot)
-            val nowVisible = chatRoot != null && chatRoot.visibility == View.VISIBLE && chatRoot.width > 0 && chatRoot.height > 0
-            if (nowVisible && !lastVisible && chatRoot != null) {
-                applyBackgroundToHost(activity, chatRoot, parseMode(chatModeName), chatMediaPath, isChat = true)
-            } else if (!nowVisible && lastVisible && chatRoot != null) {
-                activePlayers[chatRoot]?.player?.let { mp ->
-                    runCatching { if (mp.isPlaying) mp.pause() }
+            val nowVisible = chatRoot != null && chatRoot.isShown && chatRoot.width > 0 && chatRoot.height > 0
+            val visibleRoot = if (nowVisible) chatRoot else null
+            if (visibleRoot !== entry.currentChatRoot) {
+                entry.currentChatRoot?.let { prev ->
+                    activePlayers[prev]?.let { holder ->
+                        holder.shouldPlay = false
+                        runCatching { if (holder.player.isPlaying) holder.player.pause() }
+                    }
+                    if (visibleRoot != null) releasePlayer(prev)
+                }
+                entry.currentChatRoot = visibleRoot
+                if (visibleRoot != null) {
+                    applyBackgroundToHost(activity, visibleRoot, parseMode(chatModeName), chatMediaPath, isChat = true)
                 }
             }
-            lastVisible = nowVisible
         }
+        val entry = WatcherEntry(contentRoot, listener)
+        entryRef = entry
+        chatVisibilityWatchers[activity] = entry
+        contentRoot.viewTreeObserver.addOnGlobalLayoutListener(listener)
+    }
+
+    private fun findDirectBgLayer(hostRoot: ViewGroup): FrameLayout? {
+        for (i in 0 until hostRoot.childCount) {
+            val child = hostRoot.getChildAt(i)
+            if (child.tag == BG_LAYER_TAG && child is FrameLayout) return child
+        }
+        return null
     }
 
     private fun findChattingLayout(root: View): ViewGroup? {
@@ -249,7 +304,7 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             runCatching { HostInfo.application.unregisterActivityLifecycleCallbacks(cb) }
         }
         lifecycleCallbacks = null
-        chatVisibilityWatchers.clear()
+        chatVisibilityWatchers.keys.toList().forEach(::unregisterWatcher)
         activePlayers.keys.toList().forEach(::releasePlayer)
     }
 
@@ -299,19 +354,32 @@ object CustomBackgroundAndSplash : ClickableFeature() {
             return
         }
 
-        val existing = hostRoot.findViewWithTag<FrameLayout>(BG_LAYER_TAG)
+        val existing = findDirectBgLayer(hostRoot)
         // Live Photo in Chat: replay ONCE each time the chat opens/resumes!
         if (existing != null && existing.getTag(0x574B4247) == "${mode.name}|$mediaPath|$bgDimAlpha") {
             makeStructuralContainersTranslucent(hostRoot, isChat)
-            activePlayers[hostRoot]?.player?.let { mp ->
-                runCatching {
-                    if (mode == BgMode.LIVE_PHOTO_ONCE) {
-                        mp.seekTo(0)
-                        mp.isLooping = false
-                        mp.start()
-                    } else if (!mp.isPlaying) {
-                        mp.start()
+            activePlayers[hostRoot]?.let { holder ->
+                holder.shouldPlay = true
+                if (holder.prepared) {
+                    runCatching {
+                        if (mode == BgMode.LIVE_PHOTO_ONCE) {
+                            holder.player.seekTo(0)
+                            holder.player.isLooping = false
+                            holder.player.start()
+                        } else if (!holder.player.isPlaying) {
+                            holder.player.start()
+                        }
                     }
+                }
+            }
+            // Also replay one-shot AnimatedImageDrawable (GIF/WebP Live Photo) on chat re-entry.
+            if (mode == BgMode.LIVE_PHOTO_ONCE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val iv = (0 until existing.childCount).map { existing.getChildAt(it) }.filterIsInstance<ImageView>().firstOrNull()
+                val anim = iv?.drawable as? AnimatedImageDrawable
+                if (anim != null) {
+                    anim.repeatCount = 0
+                    anim.stop()
+                    anim.start()
                 }
             }
             return
@@ -419,7 +487,7 @@ object CustomBackgroundAndSplash : ClickableFeature() {
 
     private fun removeExistingBgLayer(hostRoot: ViewGroup) {
         releasePlayer(hostRoot)
-        hostRoot.findViewWithTag<View>(BG_LAYER_TAG)?.let { hostRoot.removeView(it) }
+        findDirectBgLayer(hostRoot)?.let { hostRoot.removeView(it) }
     }
 
     private fun startVideoPlayer(
@@ -428,45 +496,77 @@ object CustomBackgroundAndSplash : ClickableFeature() {
         file: File,
         loop: Boolean,
     ) {
+        if (lifecycleCallbacks == null) return
         releasePlayer(host)
         val surface = Surface(surfaceTexture)
         val mp = MediaPlayer()
+        val holder = PlayerHolder(mp, surface, prepared = false, shouldPlay = host.isShown)
+        activePlayers[host] = holder
         runCatching {
             mp.setSurface(surface)
             mp.setDataSource(file.absolutePath)
             mp.setVolume(0f, 0f)
             mp.isLooping = loop
             mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-            mp.setOnPreparedListener { it.start() }
+            mp.setOnPreparedListener { player ->
+                holder.prepared = true
+                if (activePlayers[host] === holder && holder.shouldPlay && host.isShown) {
+                    runCatching { player.start() }
+                }
+            }
+            mp.setOnErrorListener { _, what, extra ->
+                WeLogger.w(TAG, "MediaPlayer error ($what, $extra) for ${file.name}")
+                releasePlayer(host)
+                true
+            }
             if (!loop) {
                 mp.setOnCompletionListener { player ->
                     runCatching { player.pause() }
                 }
             }
             mp.prepareAsync()
-            activePlayers[host] = PlayerHolder(mp, surface)
         }.onFailure {
-            runCatching { mp.release() }
-            runCatching { surface.release() }
+            releasePlayer(host)
             WeLogger.w(TAG, "failed to start background video: ${file.name}", it)
         }
     }
 
     private fun loadDrawableInto(imageView: ImageView, file: File, playOnce: Boolean) {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val source = ImageDecoder.createSource(file)
-                val drawable: Drawable = ImageDecoder.decodeDrawable(source)
-                imageView.setImageDrawable(drawable)
-                if (drawable is AnimatedImageDrawable) {
-                    drawable.repeatCount = if (playOnce) 0 else AnimatedImageDrawable.REPEAT_INFINITE
-                    drawable.start()
+        val dm = imageView.resources.displayMetrics
+        val targetW = dm.widthPixels.coerceAtLeast(720)
+        val targetH = dm.heightPixels.coerceAtLeast(1280)
+        val requestToken = "${file.absolutePath}|${file.lastModified()}"
+        imageView.setTag(0x574B494D, requestToken)
+        decodeExecutor.execute {
+            val decoded = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val source = ImageDecoder.createSource(file)
+                    ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                        val srcW = info.size.width
+                        val srcH = info.size.height
+                        if (srcW > targetW || srcH > targetH) {
+                            val scale = minOf(targetW.toFloat() / srcW, targetH.toFloat() / srcH)
+                            decoder.setTargetSize(
+                                (srcW * scale).roundToInt().coerceAtLeast(1),
+                                (srcH * scale).roundToInt().coerceAtLeast(1),
+                            )
+                        }
+                    }
+                } else {
+                    Drawable.createFromPath(file.absolutePath)
                 }
-            } else {
-                imageView.setImageURI(Uri.fromFile(file))
+            }.onFailure {
+                WeLogger.w(TAG, "failed to decode image: ${file.name}", it)
+            }.getOrNull() ?: return@execute
+
+            imageView.post {
+                if (imageView.getTag(0x574B494D) != requestToken || !imageView.isAttachedToWindow) return@post
+                imageView.setImageDrawable(decoded)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && decoded is AnimatedImageDrawable) {
+                    decoded.repeatCount = if (playOnce) 0 else AnimatedImageDrawable.REPEAT_INFINITE
+                    decoded.start()
+                }
             }
-        }.onFailure {
-            WeLogger.w(TAG, "failed to decode image: ${file.name}", it)
         }
     }
 

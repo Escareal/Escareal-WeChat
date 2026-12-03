@@ -45,11 +45,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.github.wekite.BuildConfig
 import com.github.wekite.R
 import com.github.wekite.preferences.WePrefs
+import com.github.wekite.ui.content.liquid.LiquidButtonStyle
+import com.github.wekite.ui.content.liquid.LiquidGlassButton
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
+import com.github.wekite.ui.content.liquid.contrastForegroundFor
 import com.github.wekite.ui.utils.theme.ThemeSettings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class AnnouncementItem(
@@ -206,7 +207,7 @@ internal fun ProjectWelcomeDialog(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.escareal_glass_mark),
-                                contentDescription = "Escareal WeChat 标志",
+                                contentDescription = null,
                                 modifier = Modifier.size(26.dp),
                             )
                         }
@@ -415,16 +416,17 @@ internal fun ProjectWelcomeDialog(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextButton(
+                            LiquidGlassButton(
                                 text = "同意并授权使用",
                                 onClick = onAuthorize,
                                 enabled = agreed,
+                                style = LiquidButtonStyle.PRIMARY,
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
-                            TextButton(
+                            LiquidGlassButton(
                                 text = "暂不同意",
                                 onClick = onDismissForSession,
+                                style = LiquidButtonStyle.SECONDARY,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -433,17 +435,18 @@ internal fun ProjectWelcomeDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            TextButton(
+                            LiquidGlassButton(
                                 text = "暂不同意",
                                 onClick = onDismissForSession,
+                                style = LiquidButtonStyle.SECONDARY,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
+                            LiquidGlassButton(
                                 text = "同意并继续",
                                 onClick = onAuthorize,
                                 enabled = agreed,
+                                style = LiquidButtonStyle.PRIMARY,
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                         }
                     }
