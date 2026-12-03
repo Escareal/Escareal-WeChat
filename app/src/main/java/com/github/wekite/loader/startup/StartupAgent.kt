@@ -78,6 +78,12 @@ object StartupAgent {
         }
 
         HostInfo.init(application)
+        if (com.github.wekite.utils.TargetProcesses.isInMain) {
+            com.github.wekite.loader.target.InstanceRuntime.recordProcessInjected(
+                loaderName = loaderService.entryPointName,
+                menuReady = false,
+            )
+        }
         NativeLoader.init(application)
         if (hookBridge is ArtHookBridge) {
             hideModuleLibraries(hookBridge)

@@ -207,8 +207,23 @@ internal fun AccountGlassCard() {
                         dark = dark,
                     )
                     StatusPillBadge(
-                        text = if (currentEnabled) "本实例已启用" else "本实例已停用",
+                        text = if (currentEnabled) "模块开关：已启用" else "模块开关：已停用",
                         accent = if (currentEnabled) scheme.primary else scheme.onSurfaceVariantSummary,
+                        dark = dark,
+                        showDot = true,
+                    )
+                    StatusPillBadge(
+                        text = if (InstanceRuntime.isCurrentProcessInjected()) {
+                            val loader = InstanceRuntime.currentLoaderName()
+                            if (loader.isNotBlank() && loader != "unknown") "当前进程已注入 · $loader" else "当前进程已注入"
+                        } else {
+                            "当前进程未检测到注入"
+                        },
+                        accent = if (InstanceRuntime.isCurrentProcessInjected()) {
+                            if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)
+                        } else {
+                            if (dark) Color(0xFFFFB74D) else Color(0xFFB45309)
+                        },
                         dark = dark,
                         showDot = true,
                     )
@@ -368,16 +383,72 @@ internal fun InstanceSelectionCard() {
         if (instances.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             instances.forEachIndexed { index, instance ->
+                val installStatus = if (instance.installedConfirmed) {
+                    "已安装（User ${instance.userId}）"
+                } else {
+                    "仅发现数据目录，安装待确认（User ${instance.userId}）"
+                }
+                val enableStatus = if (instance.enabled) "已启用（独立配置）" else "已停用（独立配置）"
+                val injectStatus = when {
+                    instance.loaded && instance.menuReady -> {
+                        val suffix = instance.loaderName.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        "已实际注入（入口就绪$suffix）"
+                    }
+                    instance.loaded -> {
+                        val suffix = instance.loaderName.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        "已检测到注入，入口尚未就绪$suffix"
+                    }
+                    instance.running -> "运行中，注入状态未确认（可能未在框架作用域勾选该用户）"
+                    else -> "进程未运行（请先打开该微信后再检测）"
+                }
+
                 SwitchPreference(
                     title = WeChatTargets.labelFor(instance.userId),
-                    summary = (if (instance.installedConfirmed) "系统已确认安装" else "仅发现用户数据，安装待确认") +
-                        (if (instance.loaded) " · 已核对当前进程初始化记录" else " · 当前加载未确认"),
+                    summary = "安装状态：$installStatus\n模块开关：$enableStatus\n实际注入：$injectStatus",
                     checked = instance.enabled,
                     enabled = !busy,
                     onCheckedChange = { request(instance.userId, it) },
                 )
                 if (index < instances.lastIndex) {
                     GlassDivider()
+                }
+            }
+
+            val uninjectedSecondary = instances.firstOrNull {
+                WeChatTargets.isSecondaryUser(it.userId) && it.installedConfirmed && !it.loaded
+            }
+            if (uninjectedSecondary != null) {
+                val targetTitle = if (WeChatTargets.isColorOsCloneUser(uninjectedSecondary.userId)) {
+                    "ColorOS 分身微信（User ${uninjectedSecondary.userId}）"
+                } else {
+                    "多用户微信（User ${uninjectedSecondary.userId}）"
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (dark) Color(0xFFFFB74D).copy(alpha = 0.12f)
+                            else Color(0xFFB45309).copy(alpha = 0.08f),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = buildString {
+                            append("${targetTitle}尚未确认实际注入：\n")
+                            if (!uninjectedSecondary.running) {
+                                append("1. 先打开一次该微信并保持运行，再点击下方「检测主微信与分身」。\n")
+                            }
+                            append("2. 若运行中仍显示注入状态未确认，请打开 LSPosed / Vector 管理器 → 模块 → Escareal WeChat：\n")
+                            append("   • 点击右上角「⋮」或用户筛选图标，开启「显示分身 / 多用户应用」（部分版本在管理器「设置」中开启多用户支持）。\n")
+                            append("   • 在作用域列表中同时勾选主微信（User 0）与该用户微信（User ${uninjectedSecondary.userId}）。\n")
+                            append("3. 强行停止并重启该微信后再次检测（本页仅展示真实进程核对结果，不会伪造注入状态）。")
+                        },
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = if (dark) Color(0xFFFFD180) else Color(0xFF92400E),
+                    )
                 }
             }
         }

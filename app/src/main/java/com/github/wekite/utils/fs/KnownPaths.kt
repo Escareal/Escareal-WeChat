@@ -43,7 +43,8 @@ object KnownPaths {
      */
     val hostWechatDexCacheDir: Path? by lazy {
         if (HostInfo.isModule) {
-            Paths.get("/data/media/0/Android/data", PackageNames.WECHAT, "files", "escareal_wechat", "dex_cache")
+            val userId = android.os.Process.myUid() / 100000
+            Paths.get("/data/media/$userId/Android/data", PackageNames.WECHAT, "files", "escareal_wechat", "dex_cache")
         } else null
     }
 

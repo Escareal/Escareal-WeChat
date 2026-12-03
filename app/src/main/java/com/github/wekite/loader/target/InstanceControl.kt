@@ -6,13 +6,61 @@ object InstanceControl {
     const val USER = "instance_user"
     const val ENABLED = "instance_enabled"
     const val RESULT = "instance_result"
-    data class Instance(val userId: Int, val enabled: Boolean, val loaded: Boolean, val installedConfirmed: Boolean)
+
+    data class Instance(
+        val userId: Int,
+        val enabled: Boolean,
+        val loaded: Boolean,
+        val installedConfirmed: Boolean,
+        val running: Boolean = loaded,
+        val menuReady: Boolean = loaded,
+        val loaderName: String = "",
+    )
+
+    private val SAFE_LOADER_PATTERN = Regex("[A-Za-z0-9._-]{1,32}")
+
+    /**
+     * Parses both legacy 4-column rows (`userId\tinstalled\tenabled\tloaded`)
+     * and extended 7-column rows (`userId\tinstalled\tenabled\tloaded\trunning\tmenuReady\tloader`).
+     */
     fun parse(lines: List<String>): List<Instance> = lines.mapNotNull { line ->
         val fields = line.split('\t')
         val user = fields.firstOrNull()?.toIntOrNull() ?: return@mapNotNull null
-        if (user !in 0..21474 || fields.size != 4 || fields[1] !in listOf("0", "1") ||
-            fields.drop(2).any { it != "0" && it != "1" }) return@mapNotNull null
-        Instance(user, fields[2] == "1", fields[3] == "1", fields[1] == "1")
+        if (user !in 0..21474) return@mapNotNull null
+        when (fields.size) {
+            4 -> {
+                if (fields[1] !in listOf("0", "1") || fields[2] !in listOf("0", "1") || fields[3] !in listOf("0", "1")) {
+                    return@mapNotNull null
+                }
+                val loaded = fields[3] == "1"
+                Instance(
+                    userId = user,
+                    enabled = fields[2] == "1",
+                    loaded = loaded,
+                    installedConfirmed = fields[1] == "1",
+                    running = loaded,
+                    menuReady = loaded,
+                    loaderName = "",
+                )
+            }
+            7 -> {
+                if ((1..5).any { fields[it] != "0" && fields[it] != "1" }) return@mapNotNull null
+                val rawLoader = fields[6].trim()
+                val loader = if (rawLoader == "-" || rawLoader.isEmpty()) ""
+                else rawLoader.takeIf { SAFE_LOADER_PATTERN.matches(it) } ?: return@mapNotNull null
+                val loaded = fields[3] == "1"
+                Instance(
+                    userId = user,
+                    enabled = fields[2] == "1",
+                    loaded = loaded,
+                    installedConfirmed = fields[1] == "1",
+                    running = fields[4] == "1" || loaded,
+                    menuReady = loaded && fields[5] == "1",
+                    loaderName = if (loaded) loader else "",
+                )
+            }
+            else -> null
+        }
     }.distinctBy { it.userId }.sortedBy { it.userId }
 
     fun script(user: Int? = null, enabled: Boolean = true): String {
@@ -54,21 +102,48 @@ object InstanceControl {
                 if ! cmd package list packages --user "§u" com.tencent.mm 2>/dev/null | grep -qx 'package:com.tencent.mm'; then
                     pm list packages --user "§u" com.tencent.mm 2>/dev/null | grep -qx 'package:com.tencent.mm' || installed=0
                 fi
-                d=/data/user/§u/com.tencent.mm/files/escareal_wechat
+                base=/data/user/§u/com.tencent.mm
+                if [ "§u" = 0 ] && [ -L /data/user/0 ]; then base=/data/data/com.tencent.mm; fi
+                if [ "§installed" = 0 ] && [ ! -d "§base" ] && [ ! -d "/data/user_de/§u/com.tencent.mm" ]; then
+                    continue
+                fi
+                d=§base/files/escareal_wechat
                 enabled=1; [ -f "§d/instance-disabled" ] && enabled=0
+                running=0
+                for p in /proc/[0-9]*; do
+                    [ -r "§p/cmdline" ] && [ -r "§p/status" ] || continue
+                    pcmd=§(tr '\000' '\n' < "§p/cmdline" | head -n 1)
+                    [ "§pcmd" = com.tencent.mm ] || continue
+                    puid=§(awk '/^Uid:/{print §2}' "§p/status")
+                    case "§puid" in ''|*[!0-9]*) continue;; esac
+                    if [ "§((puid / 100000))" = "§u" ]; then
+                        running=1
+                        break
+                    fi
+                done
                 loaded=0
+                menu_ready=0
+                loader=-
                 if [ -f "§d/instance-runtime" ] && [ ! -L "§d/instance-runtime" ]; then
-                    read uid pid tick rest < "§d/instance-runtime"
+                    read uid pid tick mready rloader rest < "§d/instance-runtime"
                     case "§uid:§pid:§tick" in ''|*[!0-9:]*) pid=0;; esac
                     if [ "§pid" -gt 0 ] 2>/dev/null && [ -r /proc/§pid/status ]; then
                         actual=§(awk '/^Uid:/{print §2}' /proc/§pid/status)
                         start=§(sed 's/.*) //' /proc/§pid/stat | awk '{print §20}')
                         cmd=§(tr '\000' '\n' < /proc/§pid/cmdline | head -n 1)
                         if [ "§actual" = "§uid" ] && [ "§((uid / 100000))" = "§u" ] &&
-                            [ "§start" = "§tick" ] && [ "§cmd" = com.tencent.mm ]; then loaded=1; fi
+                            [ "§start" = "§tick" ] && [ "§cmd" = com.tencent.mm ]; then
+                            loaded=1
+                            running=1
+                            if [ "§mready" = 1 ] || [ -z "§mready" ]; then menu_ready=1; fi
+                            case "§rloader" in
+                                ''|*[!A-Za-z0-9._-]*) loader=-;;
+                                *) loader="§rloader";;
+                            esac
+                        fi
                     fi
                 fi
-                printf '%s\t%s\t%s\t%s\n' "§u" "§installed" "§enabled" "§loaded"
+                printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "§u" "§installed" "§enabled" "§loaded" "§running" "§menu_ready" "§loader"
             done
         """.trimIndent().replace('§', '$')
     }

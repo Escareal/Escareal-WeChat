@@ -37,4 +37,57 @@ class InstanceControlTest {
     @Test fun rejectsOutOfRangeMutation() {
         assertThrows(IllegalArgumentException::class.java) { InstanceControl.script(-1, false) }
     }
+
+    @Test fun parsesExtendedMultiUserInjectionStatesTruthfully() {
+        val items = InstanceControl.parse(
+            listOf(
+                "0\t1\t1\t1\t1\t1\tLibXposed",
+                "999\t1\t1\t0\t1\t1\tFakeLoader",
+                "10\t1\t0\t0\t0\t0\t-",
+            ),
+        )
+        assertEquals(listOf(0, 10, 999), items.map { it.userId })
+
+        val main = items[0]
+        assertTrue(main.installedConfirmed)
+        assertTrue(main.enabled)
+        assertTrue(main.loaded)
+        assertTrue(main.running)
+        assertTrue(main.menuReady)
+        assertEquals("LibXposed", main.loaderName)
+
+        // Running clone that is NOT injected must NEVER report menuReady or loaderName
+        val clone999 = items[2]
+        assertTrue(clone999.installedConfirmed)
+        assertTrue(clone999.enabled)
+        assertFalse(clone999.loaded)
+        assertTrue(clone999.running)
+        assertFalse(clone999.menuReady)
+        assertEquals("", clone999.loaderName)
+
+        // Stopped secondary user with module disabled
+        val user10 = items[1]
+        assertFalse(user10.enabled)
+        assertFalse(user10.running)
+        assertFalse(user10.loaded)
+    }
+
+    @Test fun distinguishesMainAndColorOsCloneByUserId() {
+        assertFalse(WeChatTargets.isSecondaryUser(0))
+        assertTrue(WeChatTargets.isSecondaryUser(999))
+        assertTrue(WeChatTargets.isColorOsCloneUser(999))
+        assertFalse(WeChatTargets.isColorOsCloneUser(10))
+        assertTrue(WeChatTargets.labelFor(0).contains("User 0"))
+        assertTrue(WeChatTargets.labelFor(999).contains("ColorOS"))
+        assertTrue(WeChatTargets.labelFor(999).contains("999"))
+        assertTrue(WeChatTargets.labelFor(10).contains("多用户微信"))
+    }
+
+    @Test fun scanScriptChecksPerUserProcessAndSymlinkSafeUser0Path() {
+        val scan = InstanceControl.script()
+        assertTrue(scan.contains("if [ \"\$u\" = 0 ] && [ -L /data/user/0 ]; then base=/data/data/com.tencent.mm; fi"))
+        assertTrue(scan.contains("for p in /proc/[0-9]*; do"))
+        assertTrue(scan.contains("((puid / 100000))"))
+        assertTrue(scan.contains("read uid pid tick mready rloader rest"))
+    }
 }
