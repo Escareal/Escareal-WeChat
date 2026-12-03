@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.github.wekite.BuildConfig
 import com.github.wekite.R
 import com.github.wekite.preferences.WePrefs
@@ -57,28 +58,28 @@ private data class AnnouncementItem(
 private val ANNOUNCEMENT_ITEMS = listOf(
     AnnouncementItem(
         index = "01",
-        title = "开源免费 · 严禁倒卖",
-        body = "本项目完全免费开源，所有配置仅存储在本地，不会上传或收集任何账号与聊天数据。",
+        title = "开源免费与版权声明",
+        body = "本项目遵循 GPL-3.0 协议在 GitHub（Escareal/Escareal-WeChat）开源，永久免费，严禁倒卖或二次打包收费。",
     ),
     AnnouncementItem(
         index = "02",
-        title = "功能说明与风控提示",
-        body = "点击任意功能旁的「?」可查看重点说明；带风险提醒的功能请按需开启，需重启生效的项会在切换后提示。",
+        title = "隐私与本地数据授权",
+        body = "所有开关与媒体配置仅保存在本机，不上传任何账号或聊天记录；仅在你主动检查更新时只读访问 GitHub Releases。",
     ),
     AnnouncementItem(
         index = "03",
-        title = "双开与多用户分身",
-        body = "支持主微信与分身微信独立开关和独立配置；如在 Vector / LSPosed 中新增分身作用域，请重启设备后生效。",
+        title = "风险提示与免责声明",
+        body = "部分增强、去广告或反检测功能可能触发平台风控，请按需谨慎开启，一切使用后果由使用者自行承担。",
     ),
     AnnouncementItem(
         index = "04",
-        title = "问题反馈与版本更新",
-        body = "可在「设置 → 版本与检查更新」直接查看最新发行版，或加入官方 QQ 群反馈问题。",
+        title = "功能说明与分身支持",
+        body = "点击功能旁「?」可查看重点说明；支持主微信与多用户/分身独立管理，新加分身作用域后需重启设备生效。",
     ),
 )
 
 /**
- * First-entry announcement dialog.
+ * First-entry open-source authorization & announcement dialog.
  */
 @Composable
 internal fun ProjectWelcomeDialog(
@@ -96,6 +97,7 @@ internal fun ProjectWelcomeDialog(
     val scheme = MiuixTheme.colorScheme
     val stackButtons = SettingsUiLogic.shouldStackDialogButtons(LocalDensity.current.fontScale)
     var copiedGroup by remember { mutableStateOf(false) }
+    var agreed by rememberSaveable { mutableStateOf(false) }
 
     val headerGradient = if (dark) {
         Brush.linearGradient(
@@ -115,10 +117,16 @@ internal fun ProjectWelcomeDialog(
     val dividerColor = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF0E2A47).copy(alpha = 0.08f)
     val itemBg = if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFF0E2A47).copy(alpha = 0.04f)
 
-    Dialog(onDismissRequest = onDismissForSession) {
+    Dialog(
+        onDismissRequest = onDismissForSession,
+        properties = DialogProperties(
+            dismissOnClickOutside = false,
+            dismissOnBackPress = false,
+        ),
+    ) {
         LiquidGlassCard {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Announcement banner header
+                // Announcement & authorization banner header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -145,7 +153,7 @@ internal fun ProjectWelcomeDialog(
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
                                     Text(
-                                        text = "系统公告",
+                                        text = "使用授权 · 公告",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White,
@@ -166,13 +174,13 @@ internal fun ProjectWelcomeDialog(
                                 }
                             }
                             Text(
-                                text = "Escareal WeChat 公告",
+                                text = "Escareal WeChat",
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "请花 10 秒了解以下重要使用说明",
+                                text = "请先阅读公告并确认授权后再使用",
                                 fontSize = 12.sp,
                                 color = scheme.onSurfaceVariantSummary,
                             )
@@ -205,11 +213,11 @@ internal fun ProjectWelcomeDialog(
                         .background(dividerColor),
                 )
 
-                // Scrollable announcement list
+                // Scrollable authorization & announcement clauses
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -315,28 +323,89 @@ internal fun ProjectWelcomeDialog(
                         .background(dividerColor),
                 )
 
-                // Footer actions
-                Box(
+                // Explicit authorization consent checkbox + action buttons
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (agreed) scheme.primary.copy(alpha = if (dark) 0.16f else 0.10f)
+                                else itemBg,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (agreed) scheme.primary.copy(alpha = 0.45f) else dividerColor,
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .clickable { agreed = !agreed }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (agreed) scheme.primary else Color.Transparent)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (agreed) scheme.primary else scheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(5.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (agreed) {
+                                Text(
+                                    text = "✓",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "我已阅读并同意以上开源协议、隐私说明与免责声明",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    val onAuthorize: () -> Unit = {
+                        if (!agreed) {
+                            Toast.makeText(
+                                context,
+                                "请先勾选同意以上开源协议与免责声明",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
+                            acknowledged = true
+                        }
+                    }
+
                     if (stackButtons) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             TextButton(
-                                text = "我已知晓，不再提示",
-                                onClick = {
-                                    WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
-                                    acknowledged = true
-                                },
+                                text = "同意并授权使用",
+                                onClick = onAuthorize,
+                                enabled = agreed,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                             TextButton(
-                                text = "本次关闭",
+                                text = "暂不同意",
                                 onClick = onDismissForSession,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -347,16 +416,14 @@ internal fun ProjectWelcomeDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TextButton(
-                                text = "本次关闭",
+                                text = "暂不同意",
                                 onClick = onDismissForSession,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
-                                text = "不再提示",
-                                onClick = {
-                                    WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
-                                    acknowledged = true
-                                },
+                                text = "同意并继续",
+                                onClick = onAuthorize,
+                                enabled = agreed,
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )

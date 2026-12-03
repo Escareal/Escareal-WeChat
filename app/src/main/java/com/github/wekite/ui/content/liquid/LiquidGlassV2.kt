@@ -1,0 +1,593 @@
+package com.github.wekite.ui.content.liquid
+
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastCoerceAtMost
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.BackdropEffectScope
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * Optical material tiers modeled after Apple iOS 26 Liquid Glass depth hierarchy:
+ * - [SHEET]: Layer 1 frosted structural glass panel (balanced backdrop blur + crisp bevel).
+ * - [FLOATING_BAR]: Layer 2 floating navigation / toolbar capsule (strong lens rim + depth).
+ * - [LENS_PILL]: Layer 2.5 elevated interactive pill / toggle with prominent optical bevel & dispersion.
+ * - [DROPLET]: Layer 3 crystal-clear optical loupe / dragging droplet (minimal blur, maximum refraction).
+ */
+enum class GlassTier {
+    SHEET,
+    FLOATING_BAR,
+    LENS_PILL,
+    DROPLET,
+}
+
+@Immutable
+data class LiquidGlassSpec(
+    val blurRadius: Dp,
+    val refractionHeight: Dp,
+    val refractionAmount: Dp,
+    val chromaticAberration: Float,
+    val rimWidth: Dp,
+    val lightTintAlpha: Float,
+    val darkTintAlpha: Float,
+    val lightSpecularStrength: Float,
+    val darkSpecularStrength: Float,
+    val innerShadowStrength: Float,
+    val elevation: Dp,
+    val enableVibrancy: Boolean = true,
+) {
+    companion object {
+        fun forTier(tier: GlassTier): LiquidGlassSpec = when (tier) {
+            GlassTier.SHEET -> LiquidGlassSpec(
+                blurRadius = 18.dp,
+                refractionHeight = 22.dp,
+                refractionAmount = 14.dp,
+                chromaticAberration = 0.14f,
+                rimWidth = 2.2.dp,
+                lightTintAlpha = 0.24f,
+                darkTintAlpha = 0.30f,
+                lightSpecularStrength = 0.84f,
+                darkSpecularStrength = 0.60f,
+                innerShadowStrength = 0.10f,
+                elevation = 8.dp,
+            )
+            GlassTier.FLOATING_BAR -> LiquidGlassSpec(
+                blurRadius = 14.dp,
+                refractionHeight = 24.dp,
+                refractionAmount = 18.dp,
+                chromaticAberration = 0.20f,
+                rimWidth = 2.4.dp,
+                lightTintAlpha = 0.22f,
+                darkTintAlpha = 0.28f,
+                lightSpecularStrength = 0.90f,
+                darkSpecularStrength = 0.68f,
+                innerShadowStrength = 0.12f,
+                elevation = 14.dp,
+            )
+            GlassTier.LENS_PILL -> LiquidGlassSpec(
+                blurRadius = 10.dp,
+                refractionHeight = 20.dp,
+                refractionAmount = 20.dp,
+                chromaticAberration = 0.26f,
+                rimWidth = 2.2.dp,
+                lightTintAlpha = 0.20f,
+                darkTintAlpha = 0.26f,
+                lightSpecularStrength = 0.95f,
+                darkSpecularStrength = 0.74f,
+                innerShadowStrength = 0.14f,
+                elevation = 12.dp,
+            )
+            GlassTier.DROPLET -> LiquidGlassSpec(
+                blurRadius = 3.5.dp,
+                refractionHeight = 28.dp,
+                refractionAmount = 26.dp,
+                chromaticAberration = 0.34f,
+                rimWidth = 2.8.dp,
+                lightTintAlpha = 0.14f,
+                darkTintAlpha = 0.20f,
+                lightSpecularStrength = 1.00f,
+                darkSpecularStrength = 0.84f,
+                innerShadowStrength = 0.16f,
+                elevation = 18.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Interactive dynamic light state for a Liquid Glass surface.
+ * Read only inside deferred draw/shader scopes so pointer movement never triggers recomposition.
+ */
+@Stable
+class LiquidGlassInteractionState {
+    var lightDirX by mutableFloatStateOf(-0.62f)
+    var lightDirY by mutableFloatStateOf(-0.78f)
+    var pressBoost by mutableFloatStateOf(0f)
+
+    fun updateLightFromPointer(pointer: Offset, size: IntSize) {
+        if (size.width <= 0 || size.height <= 0) return
+        val nx = (pointer.x / size.width - 0.5f) * 2f
+        val ny = (pointer.y / size.height - 0.5f) * 2f
+        val len = hypot(nx.toDouble(), ny.toDouble()).toFloat()
+        if (len < 0.05f) {
+            resetLight()
+            return
+        }
+        lightDirX = (nx / len).coerceIn(-1f, 1f)
+        lightDirY = (ny / len).coerceIn(-1f, 1f)
+    }
+
+    fun resetLight() {
+        lightDirX = -0.62f
+        lightDirY = -0.78f
+    }
+}
+
+@Composable
+fun rememberLiquidGlassInteractionState(): LiquidGlassInteractionState =
+    remember { LiquidGlassInteractionState() }
+
+/**
+ * Applies real-time hardware-accelerated iOS 26 Liquid Glass material over a captured [backdrop].
+ *
+ * Single fused AGSL optical pass on top of hardware RenderEffect blur:
+ * 1. Real backdrop vibrancy & GPU blur (samples underlying layer, never blurs self).
+ * 2. Fused AGSL shader:
+ *    - Analytic rounded-rect SDF with centered quadrant corner radius lookup
+ *    - Safe guarded normalization (zero NaN risk) and portable ascending smoothstep
+ *    - Curved bevel refraction + 3-tap RGB chromatic dispersion (120Hz & battery friendly)
+ *    - Proper premultiplied alpha handling
+ *    - Dynamic dual-arc Fresnel specular rim highlight + opposite-edge caustic reflection
+ *    - Adaptive Light/Dark optical glass tint and subtle inner thickness shadow
+ */
+@Composable
+fun Modifier.ios26LiquidGlass(
+    backdrop: Backdrop?,
+    dark: Boolean,
+    tier: GlassTier = GlassTier.SHEET,
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    spec: LiquidGlassSpec = LiquidGlassSpec.forTier(tier),
+    interactionState: LiquidGlassInteractionState? = null,
+    powerSaveMode: Boolean = false,
+): Modifier {
+    val canUseBackdrop = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !powerSaveMode
+    val canUseAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !powerSaveMode && isRuntimeShaderSupported()
+
+    val shadowTint = if (dark) Color.Black.copy(alpha = 0.55f) else Color(0xFF102A43).copy(alpha = 0.22f)
+    val baseTint = if (dark) Color(0xFF0E1824) else Color(0xFFF7FBFF)
+    val tintAlpha = if (dark) spec.darkTintAlpha else spec.lightTintAlpha
+    val baseSpecular = if (dark) spec.darkSpecularStrength else spec.lightSpecularStrength
+
+    return this
+        .shadow(
+            elevation = if (powerSaveMode) (spec.elevation * 0.5f) else spec.elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = shadowTint,
+            spotColor = shadowTint,
+        )
+        .clip(shape)
+        .then(
+            if (canUseBackdrop) {
+                Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = {
+                        if (spec.enableVibrancy) {
+                            vibrancy()
+                        }
+                        val blurPx = spec.blurRadius.toPx()
+                        if (blurPx > 0.5f) {
+                            blur(blurPx, blurPx)
+                        }
+                        if (canUseAgsl) {
+                            // Read interaction state inside the deferred effects pass to avoid recomposition.
+                            val lightX = interactionState?.lightDirX ?: -0.62f
+                            val lightY = interactionState?.lightDirY ?: -0.78f
+                            val specularStrength = baseSpecular + (interactionState?.pressBoost ?: 0f) * 0.22f
+                            ios26OpticalLensPass(
+                                refractionHeight = spec.refractionHeight.toPx(),
+                                refractionAmount = spec.refractionAmount.toPx(),
+                                chromaticAberration = spec.chromaticAberration,
+                                rimWidth = spec.rimWidth.toPx(),
+                                lightDirX = lightX,
+                                lightDirY = lightY,
+                                specularStrength = specularStrength,
+                                innerShadowStrength = spec.innerShadowStrength,
+                                tintR = baseTint.red,
+                                tintG = baseTint.green,
+                                tintB = baseTint.blue,
+                                tintAlpha = tintAlpha,
+                                isDark = dark,
+                            )
+                        }
+                    },
+                    onDrawSurface = {
+                        if (!canUseAgsl) {
+                            drawRect(baseTint.copy(alpha = (tintAlpha + 0.18f).coerceAtMost(0.65f)))
+                        }
+                    },
+                )
+            } else {
+                val fallbackBorder = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (dark) 0.34f else 0.88f),
+                        Color.White.copy(alpha = if (dark) 0.08f else 0.26f),
+                        Color.White.copy(alpha = if (dark) 0.20f else 0.62f),
+                    ),
+                )
+                Modifier
+                    .background(baseTint.copy(alpha = if (dark) 0.80f else 0.84f))
+                    .border(1.dp, fallbackBorder, shape)
+            },
+        )
+}
+
+/**
+ * Adds volume-preserving liquid spring squash/stretch, subtle 3D perspective tilt,
+ * and live pointer-tracking specular light without per-move coroutine churn.
+ */
+fun Modifier.liquidTouchDeform(
+    interactionState: LiquidGlassInteractionState,
+    reducedMotion: Boolean = false,
+    maxTiltDegrees: Float = 4.2f,
+    maxStretch: Float = 0.045f,
+    allowConsumedMoves: Boolean = false,
+): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val latestState by rememberUpdatedState(interactionState)
+    val latestTilt by rememberUpdatedState(maxTiltDegrees)
+    val latestStretch by rememberUpdatedState(maxStretch)
+    val latestAllowConsumed by rememberUpdatedState(allowConsumedMoves)
+
+    val scaleAnim = remember { Animatable(Offset(1f, 1f), Offset.VectorConverter) }
+    val tiltAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var liveDragActive by remember { mutableStateOf(false) }
+    var liveScale by remember { mutableStateOf(Offset(1f, 1f)) }
+    var liveTilt by remember { mutableStateOf(Offset.Zero) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+
+    val releaseSpring = remember {
+        spring<Offset>(
+            dampingRatio = 0.56f,
+            stiffness = 420f,
+        )
+    }
+    val pressSpring = remember {
+        spring<Offset>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 700f,
+        )
+    }
+
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            activeJob?.cancel()
+            liveDragActive = false
+            liveScale = Offset(1f, 1f)
+            liveTilt = Offset.Zero
+            scaleAnim.snapTo(Offset(1f, 1f))
+            tiltAnim.snapTo(Offset.Zero)
+            latestState.pressBoost = 0f
+            latestState.resetLight()
+        }
+    }
+
+    this
+        .onSizeChanged { boxSize = it }
+        .graphicsLayer {
+            val s = if (reducedMotion) Offset(1f, 1f) else if (liveDragActive) liveScale else scaleAnim.value
+            val t = if (reducedMotion) Offset.Zero else if (liveDragActive) liveTilt else tiltAnim.value
+            scaleX = s.x
+            scaleY = s.y
+            rotationX = t.x
+            rotationY = t.y
+            cameraDistance = 12f * density
+        }
+        .pointerInput(reducedMotion, interactionState) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val pointerId = down.id
+                var completedNormally = false
+                try {
+                    latestState.pressBoost = 1f
+                    latestState.updateLightFromPointer(down.position, boxSize)
+
+                    if (!reducedMotion) {
+                        val nx = if (boxSize.width > 0) (down.position.x / boxSize.width - 0.5f) * 2f else 0f
+                        val ny = if (boxSize.height > 0) (down.position.y / boxSize.height - 0.5f) * 2f else 0f
+                        val targetScale = Offset(1f + latestStretch * 0.65f, 1f - latestStretch * 0.45f)
+                        val targetTilt = Offset(-ny * latestTilt, nx * latestTilt)
+                        liveScale = targetScale
+                        liveTilt = targetTilt
+                        activeJob?.cancel()
+                        activeJob = scope.launch {
+                            launch { scaleAnim.animateTo(targetScale, pressSpring) }
+                            launch { tiltAnim.animateTo(targetTilt, pressSpring) }
+                        }
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val tracked = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!tracked.pressed) {
+                            completedNormally = true
+                            break
+                        }
+                        if (!latestAllowConsumed && tracked.isConsumed) {
+                            break
+                        }
+                        latestState.updateLightFromPointer(tracked.position, boxSize)
+                        if (!reducedMotion && boxSize.width > 0 && boxSize.height > 0) {
+                            val nx = ((tracked.position.x / boxSize.width) - 0.5f).coerceIn(-0.6f, 0.6f) * 2f
+                            val ny = ((tracked.position.y / boxSize.height) - 0.5f).coerceIn(-0.6f, 0.6f) * 2f
+                            val stretchX = 1f + (abs(nx) - abs(ny)) * latestStretch * 0.7f
+                            val stretchY = 1f + (abs(ny) - abs(nx)) * latestStretch * 0.7f
+                            liveDragActive = true
+                            liveScale = Offset(stretchX, stretchY)
+                            liveTilt = Offset(-ny * latestTilt, nx * latestTilt)
+                        }
+                    }
+                } finally {
+                    val endScale = liveScale
+                    val endTilt = liveTilt
+                    liveDragActive = false
+                    latestState.pressBoost = 0f
+                    latestState.resetLight()
+                    activeJob?.cancel()
+                    if (!reducedMotion) {
+                        activeJob = scope.launch {
+                            scaleAnim.snapTo(endScale)
+                            tiltAnim.snapTo(endTilt)
+                            if (completedNormally) {
+                                launch { scaleAnim.animateTo(Offset(1f, 1f), releaseSpring) }
+                                launch { tiltAnim.animateTo(Offset.Zero, releaseSpring) }
+                            } else {
+                                scaleAnim.snapTo(Offset(1f, 1f))
+                                tiltAnim.snapTo(Offset.Zero)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+}
+
+private fun BackdropEffectScope.ios26OpticalLensPass(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    chromaticAberration: Float,
+    rimWidth: Float,
+    lightDirX: Float,
+    lightDirY: Float,
+    specularStrength: Float,
+    innerShadowStrength: Float,
+    tintR: Float,
+    tintG: Float,
+    tintB: Float,
+    tintAlpha: Float,
+    isDark: Boolean,
+) {
+    if (!isRuntimeShaderSupported()) return
+    val radii = extractCornerRadii() ?: return
+    val sf = downscaleFactor.coerceAtLeast(1).toFloat()
+    val safeRefractionAmount = refractionAmount.coerceAtLeast(0f)
+    if (padding < safeRefractionAmount) {
+        padding = safeRefractionAmount
+    }
+
+    val scaledRadii = FloatArray(radii.size) { radii[it] / sf }
+
+    runtimeShaderEffect(
+        key = "Ios26LiquidGlassOpticsV2",
+        shaderString = IOS26_LIQUID_GLASS_OPTICS_SHADER,
+        uniformShaderName = "content",
+    ) {
+        setFloatUniform("size", size.width / sf, size.height / sf)
+        setFloatUniform("offset", -padding / sf, -padding / sf)
+        setFloatUniform("cornerRadii", scaledRadii)
+        setFloatUniform("refractionHeight", refractionHeight.coerceAtLeast(0f) / sf)
+        setFloatUniform("refractionAmount", -safeRefractionAmount / sf)
+        setFloatUniform("chromaticAberration", chromaticAberration.coerceAtLeast(0f))
+        setFloatUniform("rimWidth", (rimWidth / sf).coerceAtLeast(1f))
+        setFloatUniform("lightDir", lightDirX, lightDirY)
+        setFloatUniform("specularStrength", specularStrength)
+        setFloatUniform("innerShadowStrength", innerShadowStrength)
+        setFloatUniform("tintColor", tintR, tintG, tintB, tintAlpha)
+        setFloatUniform("isDark", if (isDark) 1f else 0f)
+    }
+}
+
+private fun BackdropEffectScope.extractCornerRadii(): FloatArray? {
+    val cornerShape = shape as? RoundedCornerShape ?: return null
+    val sizePx = size
+    val maxRadius = sizePx.minDimension / 2f
+    val isLtr = layoutDirection == LayoutDirection.Ltr
+    val topLeft = if (isLtr) cornerShape.topStart.toPx(sizePx, this) else cornerShape.topEnd.toPx(sizePx, this)
+    val topRight = if (isLtr) cornerShape.topEnd.toPx(sizePx, this) else cornerShape.topStart.toPx(sizePx, this)
+    val bottomRight = if (isLtr) cornerShape.bottomEnd.toPx(sizePx, this) else cornerShape.bottomStart.toPx(sizePx, this)
+    val bottomLeft = if (isLtr) cornerShape.bottomStart.toPx(sizePx, this) else cornerShape.bottomEnd.toPx(sizePx, this)
+    return floatArrayOf(
+        topLeft.fastCoerceAtMost(maxRadius),
+        topRight.fastCoerceAtMost(maxRadius),
+        bottomRight.fastCoerceAtMost(maxRadius),
+        bottomLeft.fastCoerceAtMost(maxRadius),
+    )
+}
+
+/**
+ * Single-pass fused AGSL optical shader for iOS 26 Liquid Glass:
+ * - Centered quadrant corner radius lookup
+ * - Guarded safeNormalize (no NaN on zero vectors)
+ * - Portable ascending smoothstep everywhere
+ * - Proper premultiplied alpha unpremultiply -> shade -> premultiply
+ * - Curved bevel refraction + 3-tap RGB chromatic dispersion
+ * - Dynamic dual-arc Fresnel specular rim highlight + opposite-edge caustic bounce
+ */
+private const val IOS26_LIQUID_GLASS_OPTICS_SHADER = """
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float chromaticAberration;
+uniform float rimWidth;
+uniform float2 lightDir;
+uniform float specularStrength;
+uniform float innerShadowStrength;
+uniform float4 tintColor;
+uniform float isDark;
+
+float2 safeNormalize(float2 v, float2 fallback) {
+    float len2 = dot(v, v);
+    return len2 > 0.000001 ? v * inversesqrt(len2) : fallback;
+}
+
+float radiusAt(float2 p, float4 r) {
+    if (p.x >= 0.0) {
+        return (p.y <= 0.0) ? r.y : r.z;
+    } else {
+        return (p.y <= 0.0) ? r.x : r.w;
+    }
+}
+
+float sdRoundedRect(float2 p, float2 halfSize, float radius) {
+    float2 q = abs(p) - (halfSize - float2(radius));
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+float2 gradSdRoundedRect(float2 p, float2 halfSize, float radius) {
+    float2 q = abs(p) - (halfSize - float2(radius));
+    if (q.x >= 0.0 || q.y >= 0.0) {
+        float2 mq = max(q, 0.0);
+        return sign(p) * safeNormalize(mq, float2(0.0, -1.0));
+    } else {
+        float gx = step(q.y, q.x);
+        return sign(p) * float2(gx, 1.0 - gx);
+    }
+}
+
+float curvedBevel(float x) {
+    float cx = clamp(x, 0.0, 1.0);
+    return 1.0 - sqrt(max(0.0, 1.0 - cx * cx));
+}
+
+half3 toStraightRgb(half4 c) {
+    return c.a > 0.001 ? (c.rgb / c.a) : half3(0.0);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = max(size * 0.5, float2(1.0));
+    float2 centered = (coord + offset) - halfSize;
+    float radius = radiusAt(centered, cornerRadii);
+    float sd = sdRoundedRect(centered, halfSize, radius);
+    float depth = max(-sd, 0.0);
+
+    float2 normal = gradSdRoundedRect(centered, halfSize, min(radius * 1.35, min(halfSize.x, halfSize.y)));
+    float2 radialDir = safeNormalize(centered, float2(0.0, 0.0));
+
+    // 1. Curved edge refraction + subtle interior lens depth
+    float2 refractedCoord = coord;
+    float bevelFactor = 0.0;
+    if (refractionHeight > 0.5 && abs(refractionAmount) > 0.01 && depth < refractionHeight) {
+        float t = 1.0 - (depth / refractionHeight);
+        bevelFactor = curvedBevel(t);
+        float d = bevelFactor * refractionAmount;
+        float2 bendDir = safeNormalize(normal + 0.35 * radialDir, normal);
+        refractedCoord = coord + d * bendDir;
+    }
+
+    // 2. 3-tap RGB chromatic dispersion with proper premultiplied alpha handling
+    half4 gTap = content.eval(refractedCoord);
+    half outAlpha = gTap.a;
+    half3 baseRgb;
+    if (chromaticAberration > 0.001 && bevelFactor > 0.01) {
+        float2 disp = normal * (bevelFactor * refractionAmount * chromaticAberration * 0.42);
+        half4 rTap = content.eval(refractedCoord + disp);
+        half4 bTap = content.eval(refractedCoord - disp);
+        baseRgb = half3(toStraightRgb(rTap).r, toStraightRgb(gTap).g, toStraightRgb(bTap).b);
+        outAlpha = clamp((rTap.a + gTap.a + bTap.a) / 3.0, 0.0, 1.0);
+    } else {
+        baseRgb = toStraightRgb(gTap);
+    }
+
+    // 3. Adaptive optical glass tint (preserves rich backdrop luminance)
+    half3 glassRgb = mix(baseRgb, half3(tintColor.rgb), half(tintColor.a));
+
+    // 4. Subtle inner thickness shadow right beneath the bevel (ascending smoothstep)
+    float innerFadeOut = 1.0 - smoothstep(0.0, max(refractionHeight * 0.85, 1.0), depth);
+    float innerFadeIn = smoothstep(0.0, max(rimWidth * 1.4, 1.0), depth);
+    float innerBand = innerFadeOut * innerFadeIn;
+    half shadowAmt = half(innerBand * innerShadowStrength * (isDark > 0.5 ? 0.55 : 0.35));
+    glassRgb = mix(glassRgb, half3(0.0, 0.04, 0.10), shadowAmt);
+
+    // 5. Dynamic Fresnel + Dual-Arc Specular Rim Highlight
+    float2 lDir = safeNormalize(lightDir, float2(-0.62, -0.78));
+    float primaryDot = max(0.0, dot(normal, lDir));
+    float causticDot = max(0.0, dot(normal, -lDir));
+
+    float sharpRim = 1.0 - smoothstep(0.0, max(rimWidth, 1.0), depth);
+    float bevelSheen = 1.0 - smoothstep(0.0, max(refractionHeight * 0.55, 1.0), depth);
+
+    float fresnel = pow(sharpRim, 1.35);
+    float specArc = pow(primaryDot, 2.6) * 0.92 + pow(causticDot, 3.6) * 0.44 + 0.16;
+    float sheenArc = pow(primaryDot, 2.0) * 0.28 + pow(causticDot, 3.0) * 0.12;
+
+    half3 specColor = (isDark > 0.5)
+        ? half3(0.86, 0.94, 1.0)
+        : half3(1.0, 1.0, 1.0);
+
+    half rimGlow = half(clamp(fresnel * specArc * specularStrength, 0.0, 0.96));
+    half softGlow = half(clamp(bevelSheen * sheenArc * specularStrength * 0.45, 0.0, 0.38));
+
+    glassRgb = mix(glassRgb, specColor, rimGlow);
+    glassRgb = clamp(glassRgb + specColor * softGlow, half3(0.0), half3(1.0));
+
+    half finalAlpha = max(outAlpha, half(tintColor.a));
+    return half4(glassRgb * finalAlpha, finalAlpha);
+}
+"""

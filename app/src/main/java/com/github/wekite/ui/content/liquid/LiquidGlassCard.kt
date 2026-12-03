@@ -230,8 +230,9 @@ internal fun LiquidSettingsScene(content: @Composable () -> Unit) {
     }
 }
 
+/** Legacy pre-V2 glass surface kept only for BEFORE-vs-AFTER comparison in LiquidGlassDemoActivity. */
 @Composable
-internal fun Modifier.settingsGlassSurface(
+internal fun Modifier.settingsGlassSurfaceLegacy(
     shape: RoundedCornerShape = CardShape,
     useLens: Boolean = true,
     backdrop: Backdrop? = LocalSettingsGlassBackdrop.current,
@@ -292,6 +293,35 @@ internal fun Modifier.settingsGlassSurface(
             },
         )
         .then(if (showBorder) Modifier.border(1.dp, edge, shape) else Modifier)
+}
+
+@Composable
+internal fun Modifier.settingsGlassSurface(
+    shape: RoundedCornerShape = CardShape,
+    useLens: Boolean = true,
+    backdrop: Backdrop? = LocalSettingsGlassBackdrop.current,
+    showBorder: Boolean = true,
+    tier: GlassTier = GlassTier.SHEET,
+    interactionState: LiquidGlassInteractionState? = null,
+): Modifier {
+    val dark = ThemeSettings.themeMode.resolve()
+    val lensEnabled = LocalSettingsLensEnabled.current && useLens
+    if (backdrop != null && useLens) {
+        return ios26LiquidGlass(
+            backdrop = backdrop,
+            dark = dark,
+            tier = tier,
+            shape = shape,
+            interactionState = interactionState,
+            powerSaveMode = !lensEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        )
+    }
+    return settingsGlassSurfaceLegacy(
+        shape = shape,
+        useLens = false,
+        backdrop = backdrop,
+        showBorder = showBorder,
+    )
 }
 
 /**
@@ -411,52 +441,27 @@ internal fun GlassDivider(
     )
 }
 
-/** Rounded native material used by every settings category and panel. */
+/** Rounded native iOS 26 Liquid Glass V2 material used by every settings category and panel. */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    tier: GlassTier = GlassTier.SHEET,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = ThemeSettings.themeMode.resolve()
     val reducedMotion = LocalReducedMotion.current
     val interactive = SettingsUiLogic.shouldEnablePressFeedback(onClick != null)
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    var lightPoint by remember { mutableStateOf(Offset.Zero) }
-
-    // Opacity highlight uses ease-out tween (never a spring); press scale uses a zero-bounce spring.
-    val strength by animateFloatAsState(
-        targetValue = if (interactive && pressed) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else 150,
-            easing = LinearOutSlowInEasing,
-        ),
-        label = "glassLight",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (interactive && pressed && !reducedMotion) 0.978f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 520f,
-        ),
-        label = "glassPress",
-    )
+    val glassInteraction = rememberLiquidGlassInteractionState()
 
     val actionModifier = if (interactive && onClick != null) {
         Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.firstOrNull { it.pressed }?.let { lightPoint = it.position }
-                    }
-                }
-            }
+            .liquidTouchDeform(
+                interactionState = glassInteraction,
+                reducedMotion = reducedMotion,
+                maxTiltDegrees = 3.2f,
+                maxStretch = 0.036f,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -467,36 +472,14 @@ fun LiquidGlassCard(
         Modifier
     }
 
-    val shadowTint = if (dark) Color.Black.copy(alpha = 0.55f) else Color(0xFF5D8BB0).copy(alpha = 0.24f)
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(actionModifier)
-            .shadow(
-                elevation = if (dark) 6.dp else 5.dp,
-                shape = CardShape,
-                clip = false,
-                ambientColor = shadowTint,
-                spotColor = shadowTint,
-            )
-            .settingsGlassSurface()
-            .drawWithContent {
-                drawContent()
-                if (interactive && strength > 0.001f) {
-                    val origin = if (lightPoint == Offset.Zero) center else lightPoint
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(
-                                Color.White.copy(alpha = (if (dark) 0.18f else 0.30f) * strength),
-                                Color.Transparent,
-                            ),
-                            center = origin,
-                            radius = (size.maxDimension * 0.9f).coerceAtLeast(1f),
-                        ),
-                    )
-                }
-            },
+            .settingsGlassSurface(
+                tier = tier,
+                interactionState = if (interactive) glassInteraction else null,
+            ),
         content = content,
     )
 }
