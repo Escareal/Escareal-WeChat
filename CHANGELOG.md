@@ -1,50 +1,29 @@
 # Changelog
 
-## 1.0.0 — 2026-12-01
+本文件记录 **Escareal WeChat** 各公开发行版本的主要变更。
 
-### Added
+## [v1.0.0] - 2026-12-03
 
-- In-WeChat Escareal entry in the WeChat “+” menu.
-- Core message-read permission, separate from broad database access.
-- Per-user WeChat target discovery through `/data/user/<id>` and
-  `/data/user_de/<id>` in addition to Android user services.
-- GitHub Releases update client foundation:
-  - Stable/Beta channel selection
-  - manifest parsing
-  - resumable download
-  - SHA-256 and signer-certificate verification
-  - system installer handoff
-- App-private encrypted media vault:
-  - explicit user import
-  - AES-256-GCM encryption
-  - biometric/device-credential gate
-  - export, recycle bin, restore, permanent delete
-- Runtime status card in module settings.
-- Glass settings cards across the main settings sections.
-- Voice speed dialog (0.5x–2x), seek and audio-focus handling as an explicit
-  long-press voice action.
+### 新增
+- 全新 iOS 26 风格液态玻璃（Liquid Glass V2）原生设置界面与悬浮底部导航栏（AGSL 实时背景折射、RGB 微色散、动态双弧镜面高光与触摸弹性形变）。
+- 支持首页与聊天自定义背景（静态图 / GIF / 动态视频 / 单次播放实况 / 系统壁纸透传）及自定义微信启动动画。
+- 防撤回消息升级为液态玻璃胶囊样式。
+- 新增功能级「?」重点说明、风险提示标识，以及重启生效与即时生效区分提示。
+- 新增启动使用授权与公告弹窗，内置一键复制官方 QQ 群号。
+- 新增主微信（User 0）与多用户 / ColorOS 分身（User 999）独立识别、真实注入状态检测与独立开关。
+- 合并「清除配置并重置适配」并增加一键重启微信；合并「版本与检查更新」并对接 GitHub Releases（`Escareal/Escareal-WeChat`）。
+- 适配主流 Root 管理器安装脚本（Magisk / KernelSU / KernelSU Next / SukiSU / APatch）。
 
-### Changed
+### 修复
+- 修复通知栏快捷回复发送后持续转圈的问题。
+- 修复朋友圈防撤回与朋友圈评论防撤回失效问题。
+- 修复消息时间增强末尾多出 `|3` 的问题。
+- 修复首页右上角 `+` 菜单入口图标渲染异常与设置页顶部视觉溢出问题。
+- 修复模块自适应图标黑边问题。
+- 解除 `staticScope` 固定作用域限制以支持多用户/分身作用域选择。
 
-- Database-backed anti-recall, media cache and join-group auto-DND use the
-  core-message-read permission instead of the broad database permission.
-- Version is `1.0.0` (`versionCode` 5).
+### 精简
+- 移除 18 项低频或冗余旧功能，聚焦核心高频体验。
 
-### Removed
-
-- Red-packet detail enhancement.
-- Pay message bean.
-- Group member operation monitor.
-- Automatic speech-to-text.
-- Automatic original-media viewing.
-- New encrypted configuration backup module.
-
-### Known limitations
-
-- Full Liquid Glass settings experience is not complete.
-- Voice playback speed, seeking and continuous playback are not implemented.
-- GitHub Release live integration is not configured; no public release
-  repository has been created.
-- Media vault and per-user behavior are not device-verified.
-- ColorOS clone handling and WeChat hook behavior require real-device testing.
-- Real-time update push is not implemented; checks are manual/periodic only.
+### 已知说明
+- Android 15～17（含 16 KB 页）及部分 ROM/Root 组合仍在持续验证中，欢迎通过官方 QQ 群 `1127855728` 反馈设备环境与日志。

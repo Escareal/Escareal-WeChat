@@ -37,7 +37,8 @@ android {
 
     val gitHash = getGitHash()
     val publicReleaseRepo = providers.gradleProperty("escarealPublicReleaseRepository")
-        .orElse(providers.environmentVariable("ESCAREAL_PUBLIC_RELEASE_REPOSITORY")).orElse("").get()
+        .orElse(providers.environmentVariable("ESCAREAL_PUBLIC_RELEASE_REPOSITORY"))
+        .orElse("Escareal/Escareal-WeChat").get()
     require(publicReleaseRepo.isEmpty() || Regex("[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}").matches(publicReleaseRepo)) {
         "escarealPublicReleaseRepository must be a public release owner/repository"
     }
@@ -127,7 +128,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("debug")
         }
 
         release {
