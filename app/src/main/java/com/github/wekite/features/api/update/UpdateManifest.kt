@@ -27,6 +27,20 @@ data class UpdateManifest(
     val signerCertificateSha256: String,
     val minSupportedVersionCode: Int,
 ) {
+    fun toJsonString(): String = JSONObject().apply {
+        put("schemaVersion", schemaVersion)
+        put("channel", channel)
+        put("versionName", versionName)
+        put("versionCode", versionCode)
+        put("tagName", tagName)
+        put("publishedAt", publishedAt)
+        put("releaseNotes", releaseNotes)
+        put("apkAssetName", apkAssetName)
+        put("apkSha256", apkSha256)
+        put("signerCertificateSha256", signerCertificateSha256)
+        put("minSupportedVersionCode", minSupportedVersionCode)
+    }.toString()
+
     companion object {
         private val SHA256 = Regex("^[0-9a-f]{64}$")
 
@@ -67,11 +81,48 @@ data class UpdateInfo(
     val apkUrl: String,
     val releaseUrl: String,
     val releaseTitle: String,
+    val mirrorPrefix: String = "",
 )
 
 object UpdateConfig {
     const val MANIFEST_ASSET_NAME = "update-manifest.json"
     val publicRepository: String get() = BuildConfig.PUBLIC_RELEASE_REPOSITORY
+
+    /**
+     * Direct GitHub first, followed by HTTPS domestic acceleration mirrors.
+     * Downloaded APKs are always verified against SHA-256 and the current
+     * app's signing certificate, so mirrors cannot tamper with packages.
+     */
+    val MIRROR_PREFIXES: List<String> = listOf(
+        "",
+        "https://cdn.gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+    )
+
+    fun isTrustedHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "api.github.com" ||
+            h == "github.com" ||
+            h == "objects.githubusercontent.com" ||
+            h == "release-assets.githubusercontent.com" ||
+            h.endsWith(".githubusercontent.com") ||
+            h == "ghfast.top" ||
+            h.endsWith(".ghfast.top") ||
+            h == "gh-proxy.com" ||
+            h.endsWith(".gh-proxy.com")
+    }
+
+    fun applyMirror(canonicalGithubUrl: String, mirrorPrefix: String): String {
+        val prefix = if (mirrorPrefix in MIRROR_PREFIXES) mirrorPrefix else ""
+        return if (prefix.isEmpty()) canonicalGithubUrl else "$prefix$canonicalGithubUrl"
+    }
+
+    fun canonicalApkUrl(repository: String, tag: String, assetName: String): String =
+        "https://github.com/$repository/releases/download/$tag/$assetName"
+
+    fun canonicalReleaseUrl(repository: String, tag: String): String =
+        "https://github.com/$repository/releases/tag/$tag"
 }
 
 internal object PublicReleaseAddress {

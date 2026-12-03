@@ -62,8 +62,10 @@ import com.composables.icons.materialsymbols.outlined.Sync
 import com.composables.icons.materialsymbols.outlined.Wallpaper
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.entity.Library
+import android.content.Intent
 import com.github.wekite.BuildConfig
 import com.github.wekite.R
+import com.github.wekite.activity.UpdateActivity
 import com.github.wekite.constants.Preferences
 import com.github.wekite.dexkit.cache.DexCacheManager
 import com.github.wekite.features.api.update.GitHubReleaseClient
@@ -312,6 +314,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     val checkUpdate: () -> Unit = {
         if (state !is UpdateUiState.Checking && downloader == null) {
             state = UpdateUiState.Checking
+            showUpdateDialog = true
             scope.launch {
                 val next = try {
                     val info = GitHubReleaseClient.findLatest(UpdateChannel.STABLE, BuildConfig.VERSION_CODE)
@@ -319,13 +322,16 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    UpdateUiState.Error(error.message ?: "检查更新失败")
+                    UpdateUiState.Error(error.message ?: "检查更新失败，请检查网络后重试")
                 }
                 state = next
                 when (next) {
                     is UpdateUiState.Available -> showUpdateDialog = true
-                    UpdateUiState.NoUpdate -> showToast(context, "当前已是最新版本 (${BuildConfig.VERSION_NAME})")
-                    is UpdateUiState.Error -> showToast(context, next.message)
+                    UpdateUiState.NoUpdate -> {
+                        showUpdateDialog = false
+                        showToast(context, "当前已是最新版本 (${BuildConfig.VERSION_NAME})")
+                    }
+                    is UpdateUiState.Error -> showUpdateDialog = true
                     else -> Unit
                 }
             }
@@ -333,31 +339,47 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     }
 
     val startDownload: (UpdateInfo) -> Unit = { info ->
-        val d = UpdateDownloader(context)
-        downloader = d
-        state = UpdateUiState.Downloading(0, false)
-        scope.launch {
-            try {
-                var lastProgress = -1
-                val file = d.download(info) { done, total ->
-                    val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
-                    if (percent == lastProgress) return@download
-                    lastProgress = percent
-                    context.runOnUiThread {
-                        if (downloader === d) {
-                            val paused = (state as? UpdateUiState.Downloading)?.paused == true
-                            state = UpdateUiState.Downloading(percent, paused)
+        if (context.packageName != BuildConfig.APPLICATION_ID) {
+            runCatching {
+                val intent = Intent().apply {
+                    setClassName(BuildConfig.APPLICATION_ID, UpdateActivity::class.java.name)
+                    putExtra(UpdateActivity.EXTRA_MANIFEST_JSON, info.manifest.toJsonString())
+                    putExtra(UpdateActivity.EXTRA_MIRROR_PREFIX, info.mirrorPrefix)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                showUpdateDialog = false
+                context.startActivity(intent)
+            }.onFailure { err ->
+                state = UpdateUiState.Error(err.message ?: "无法拉起 Escareal 更新程序，请确认模块已安装")
+                showUpdateDialog = true
+            }
+        } else {
+            val d = UpdateDownloader(context)
+            downloader = d
+            state = UpdateUiState.Downloading(0, false)
+            scope.launch {
+                try {
+                    var lastProgress = -1
+                    val file = d.download(info) { done, total ->
+                        val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                        if (percent == lastProgress) return@download
+                        lastProgress = percent
+                        context.runOnUiThread {
+                            if (downloader === d) {
+                                val paused = (state as? UpdateUiState.Downloading)?.paused == true
+                                state = UpdateUiState.Downloading(percent, paused)
+                            }
                         }
                     }
+                    state = UpdateUiState.Ready(file)
+                } catch (e: CancellationException) {
+                    if (downloader === d) state = UpdateUiState.Idle
+                    throw e
+                } catch (e: Exception) {
+                    if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
+                } finally {
+                    if (downloader === d) downloader = null
                 }
-                state = UpdateUiState.Ready(file)
-            } catch (e: CancellationException) {
-                if (downloader === d) state = UpdateUiState.Idle
-                throw e
-            } catch (e: Exception) {
-                if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
-            } finally {
-                if (downloader === d) downloader = null
             }
         }
     }
@@ -387,12 +409,20 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     )
 
     WindowDialog(
-        show = showUpdateDialog && (state is UpdateUiState.Available || state is UpdateUiState.Downloading || state is UpdateUiState.Ready || state is UpdateUiState.Error),
+        show = showUpdateDialog && (state is UpdateUiState.Checking || state is UpdateUiState.Available || state is UpdateUiState.Downloading || state is UpdateUiState.Ready || state is UpdateUiState.Error),
         title = "GitHub 版本更新",
-        onDismissRequest = { if (state !is UpdateUiState.Downloading) showUpdateDialog = false },
+        onDismissRequest = { if (state !is UpdateUiState.Downloading && state !is UpdateUiState.Checking) showUpdateDialog = false },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val s = state) {
+                UpdateUiState.Checking -> {
+                    Text(
+                        text = "正在检查更新（直连超时将自动切换国内加速线路）…",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
                 is UpdateUiState.Available -> {
                     Text(
                         text = "新版本：${s.info.manifest.versionName}（${s.info.manifest.publishedAt.ifBlank { "最新发行版" }}）",

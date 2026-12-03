@@ -2,6 +2,7 @@ package com.github.wekite.features.api.update
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -11,72 +12,152 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Read-only GitHub Releases client.
+ * Read-only GitHub Releases client with automatic domestic HTTPS mirror fallback.
  *
- * It intentionally only accepts public HTTPS GitHub hosts. There is no token,
- * no author server and no fallback download source.
+ * Downloaded APKs are always verified against SHA-256 and the current app's
+ * signing certificate, so acceleration mirrors cannot tamper with packages.
  */
 object GitHubReleaseClient {
 
     private const val MAX_JSON_BYTES = 2 * 1024 * 1024
-    private val ALLOWED_HOSTS = setOf(
-        "api.github.com",
-        "github.com",
-        "objects.githubusercontent.com",
-        "release-assets.githubusercontent.com",
-    )
 
     suspend fun findLatest(channel: UpdateChannel, currentVersionCode: Int): UpdateInfo? =
         withContext(Dispatchers.IO) {
             val repository = UpdateConfig.publicRepository
             check(repository.isNotEmpty()) { "此版本尚未绑定公开发行仓库。" }
-            val api = "https://api.github.com/repos/$repository/releases?per_page=30"
-            val releases = JSONArray(readText(api, "application/vnd.github+json"))
 
-            var best: UpdateInfo? = null
-            for (i in 0 until releases.length()) {
-                ensureActive()
-                val release = releases.optJSONObject(i) ?: continue
-                if (release.optBoolean("draft", false)) continue
-                if (channel == UpdateChannel.STABLE && release.optBoolean("prerelease", false)) continue
-
-                val assets = release.optJSONArray("assets") ?: continue
-                val manifestAsset = findManifestAsset(assets) ?: continue
-                val manifestUrl = manifestAsset.optString("browser_download_url")
-                val tag = release.optString("tag_name")
-                if (!PublicReleaseAddress.matchesAsset(repository, tag, UpdateConfig.MANIFEST_ASSET_NAME, manifestUrl)) continue
-
-                val manifest = try {
-                    UpdateManifest.parse(readText(manifestUrl, "application/json"))
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: IllegalArgumentException) {
-                    continue
-                } catch (_: org.json.JSONException) {
-                    continue
-                }
-
-                if (manifest.tagName != release.optString("tag_name")) continue
-                val apkUrl = findApkAsset(assets, manifest.apkAssetName) ?: continue
-                if (!PublicReleaseAddress.matchesAsset(repository, tag, manifest.apkAssetName, apkUrl)) continue
-
-                if (manifest.channel != channel.wireName) continue
-                if (manifest.versionCode <= currentVersionCode) continue
-                if (manifest.minSupportedVersionCode > currentVersionCode) continue
-                val currentBest = best
-                if (currentBest == null || manifest.versionCode > currentBest.manifest.versionCode) {
-                    best = UpdateInfo(
-                        manifest = manifest,
-                        apkUrl = apkUrl,
-                        releaseUrl = release.optString("html_url"),
-                        releaseTitle = release.optString("name").ifBlank {
-                            release.optString("tag_name")
-                        },
-                    )
+            if (channel == UpdateChannel.STABLE) {
+                val directResult = tryFindLatestViaReleaseDownload(repository, channel, currentVersionCode)
+                if (directResult.resolved) {
+                    return@withContext directResult.info
                 }
             }
-            best
+
+            findLatestViaApi(repository, channel, currentVersionCode)
         }
+
+    private data class LatestLookupResult(
+        val resolved: Boolean,
+        val info: UpdateInfo? = null,
+    )
+
+    private suspend fun tryFindLatestViaReleaseDownload(
+        repository: String,
+        channel: UpdateChannel,
+        currentVersionCode: Int,
+    ): LatestLookupResult {
+        val canonicalManifestUrl =
+            "https://github.com/$repository/releases/latest/download/${UpdateConfig.MANIFEST_ASSET_NAME}"
+        var lastError: Exception? = null
+        for (prefix in UpdateConfig.MIRROR_PREFIXES) {
+            currentCoroutineContext().ensureActive()
+            val candidateUrl = UpdateConfig.applyMirror(canonicalManifestUrl, prefix)
+            val connectTimeoutMs = if (prefix.isEmpty()) 5_000 else 7_000
+            val raw = try {
+                readText(
+                    rawUrl = candidateUrl,
+                    accept = "application/json",
+                    connectTimeoutMs = connectTimeoutMs,
+                    readTimeoutMs = 12_000,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                lastError = error
+                continue
+            }
+
+            val manifest = try {
+                UpdateManifest.parse(raw)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                lastError = error
+                continue
+            }
+
+            if (manifest.channel != channel.wireName) continue
+            val apkUrl = UpdateConfig.canonicalApkUrl(repository, manifest.tagName, manifest.apkAssetName)
+            if (!PublicReleaseAddress.matchesAsset(repository, manifest.tagName, manifest.apkAssetName, apkUrl)) {
+                continue
+            }
+            if (manifest.versionCode <= currentVersionCode) {
+                return LatestLookupResult(resolved = true, info = null)
+            }
+            if (manifest.minSupportedVersionCode > currentVersionCode) {
+                return LatestLookupResult(resolved = true, info = null)
+            }
+            return LatestLookupResult(
+                resolved = true,
+                info = UpdateInfo(
+                    manifest = manifest,
+                    apkUrl = apkUrl,
+                    releaseUrl = UpdateConfig.canonicalReleaseUrl(repository, manifest.tagName),
+                    releaseTitle = "Escareal WeChat ${manifest.versionName}",
+                    mirrorPrefix = prefix,
+                ),
+            )
+        }
+        // Let caller fall back to GitHub API if every direct/mirror manifest fetch failed.
+        if (lastError != null) {
+            return LatestLookupResult(resolved = false)
+        }
+        return LatestLookupResult(resolved = false)
+    }
+
+    private suspend fun findLatestViaApi(
+        repository: String,
+        channel: UpdateChannel,
+        currentVersionCode: Int,
+    ): UpdateInfo? {
+        val api = "https://api.github.com/repos/$repository/releases?per_page=30"
+        val releases = JSONArray(readText(api, "application/vnd.github+json", connectTimeoutMs = 8_000, readTimeoutMs = 15_000))
+
+        var best: UpdateInfo? = null
+        for (i in 0 until releases.length()) {
+            currentCoroutineContext().ensureActive()
+            val release = releases.optJSONObject(i) ?: continue
+            if (release.optBoolean("draft", false)) continue
+            if (channel == UpdateChannel.STABLE && release.optBoolean("prerelease", false)) continue
+
+            val assets = release.optJSONArray("assets") ?: continue
+            val manifestAsset = findManifestAsset(assets) ?: continue
+            val manifestUrl = manifestAsset.optString("browser_download_url")
+            val tag = release.optString("tag_name")
+            if (!PublicReleaseAddress.matchesAsset(repository, tag, UpdateConfig.MANIFEST_ASSET_NAME, manifestUrl)) continue
+
+            val manifest = try {
+                UpdateManifest.parse(readText(manifestUrl, "application/json", connectTimeoutMs = 8_000, readTimeoutMs = 15_000))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: IllegalArgumentException) {
+                continue
+            } catch (_: org.json.JSONException) {
+                continue
+            }
+
+            if (manifest.tagName != release.optString("tag_name")) continue
+            val apkUrl = findApkAsset(assets, manifest.apkAssetName) ?: continue
+            if (!PublicReleaseAddress.matchesAsset(repository, tag, manifest.apkAssetName, apkUrl)) continue
+
+            if (manifest.channel != channel.wireName) continue
+            if (manifest.versionCode <= currentVersionCode) continue
+            if (manifest.minSupportedVersionCode > currentVersionCode) continue
+            val currentBest = best
+            if (currentBest == null || manifest.versionCode > currentBest.manifest.versionCode) {
+                best = UpdateInfo(
+                    manifest = manifest,
+                    apkUrl = apkUrl,
+                    releaseUrl = release.optString("html_url"),
+                    releaseTitle = release.optString("name").ifBlank {
+                        release.optString("tag_name")
+                    },
+                    mirrorPrefix = "",
+                )
+            }
+        }
+        return best
+    }
 
     private fun findManifestAsset(assets: JSONArray): JSONObject? {
         for (i in 0 until assets.length()) {
@@ -92,8 +173,13 @@ object GitHubReleaseClient {
             .filter { it.optString("name") == expectedName }
             .singleOrNull()?.optString("browser_download_url")?.takeIf { it.isNotBlank() }
 
-    private fun readText(rawUrl: String, accept: String): String {
-        val connection = openTrustedConnection(rawUrl, accept)
+    private fun readText(
+        rawUrl: String,
+        accept: String,
+        connectTimeoutMs: Int = 8_000,
+        readTimeoutMs: Int = 15_000,
+    ): String {
+        val connection = openTrustedConnection(rawUrl, accept, connectTimeoutMs, readTimeoutMs)
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -120,18 +206,25 @@ object GitHubReleaseClient {
         }
     }
 
-    private fun openTrustedConnection(rawUrl: String, accept: String): HttpURLConnection {
+    private fun openTrustedConnection(
+        rawUrl: String,
+        accept: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+    ): HttpURLConnection {
         var url = URL(rawUrl)
         repeat(5) {
             requireTrusted(url)
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 30_000
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", "Escareal-WeChat-Updater")
-                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                if (url.host.equals("api.github.com", ignoreCase = true)) {
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
             }
             val code = try {
                 connection.responseCode
@@ -155,7 +248,7 @@ object GitHubReleaseClient {
         require(url.protocol.equals("https", ignoreCase = true) && url.port in listOf(-1, 443) && url.userInfo == null) {
             "只允许 HTTPS 更新地址"
         }
-        require(url.host.lowercase() in ALLOWED_HOSTS) {
+        require(UpdateConfig.isTrustedHost(url.host)) {
             "不受信任的更新域名: ${url.host}"
         }
     }

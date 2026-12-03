@@ -69,65 +69,100 @@ class UpdateDownloader(private val context: Context) {
 
         var existing = if (part.isFile) part.length() else 0L
         require(existing < MAX_APK_BYTES) { "未完成的下载超过大小限制" }
-        var connection = openConnection(info.apkUrl, existing)
-        if (existing > 0 && connection.responseCode == 416) {
-            connection.disconnect()
-            existing = 0
-            connection = openConnection(info.apkUrl, existing)
+        val candidatePrefixes = buildList {
+            if (info.mirrorPrefix in UpdateConfig.MIRROR_PREFIXES) add(info.mirrorPrefix)
+            UpdateConfig.MIRROR_PREFIXES.forEach { if (it !in this) add(it) }
         }
-        try {
-            val response = connection.responseCode
-            val append = response == HttpURLConnection.HTTP_PARTIAL && existing > 0
-            if (response != HttpURLConnection.HTTP_OK && !append) {
-                error("下载失败 HTTP $response")
-            }
-
-            val contentLength = connection.contentLengthLong.coerceAtLeast(0L)
-            val total = if (append) {
-                UpdateTransferRange.completeSize(connection.getHeaderField("Content-Range"), existing, contentLength)
-            } else contentLength
-            require(total <= MAX_APK_BYTES) { "APK 超过大小限制" }
-            var downloaded = if (append) existing else 0L
-            onProgress(downloaded, total)
-
-            connection.inputStream.use { input ->
-                FileOutputStream(part, append).use { output ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        ensureActive()
-                        if (cancelled) throw CancellationException("更新下载已取消")
-                        if (paused) {
-                            delay(250)
-                            continue
-                        }
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        downloaded += read
-                        require(downloaded <= MAX_APK_BYTES && (total == 0L || downloaded <= total)) {
-                            "APK 超过预期大小"
-                        }
-                        output.write(buffer, 0, read)
-                        onProgress(downloaded, total)
-                    }
-                    output.fd.sync()
-                }
-            }
-
-            if (downloaded != total && total > 0) {
-                error("下载不完整: $downloaded/$total")
-            }
-            if (sha256(part) != manifest.apkSha256) {
-                part.delete()
-                error("APK SHA-256 校验失败")
-            }
-            verifyApk(part, manifest)
+        var lastError: Exception? = null
+        for (prefix in candidatePrefixes) {
             ensureActive()
             if (cancelled) throw CancellationException("更新下载已取消")
-            check(part.renameTo(target)) { "无法保存已验证的 APK" }
-            target
-        } finally {
-            connection.disconnect()
+            val downloadUrl = UpdateConfig.applyMirror(info.apkUrl, prefix)
+            var connection = try {
+                openConnection(downloadUrl, existing)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                continue
+            }
+            if (existing > 0 && connection.responseCode == 416) {
+                connection.disconnect()
+                existing = 0
+                connection = try {
+                    openConnection(downloadUrl, existing)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    continue
+                }
+            }
+            try {
+                val response = connection.responseCode
+                val append = response == HttpURLConnection.HTTP_PARTIAL && existing > 0
+                if (response != HttpURLConnection.HTTP_OK && !append) {
+                    lastError = IllegalStateException("下载失败 HTTP $response")
+                    continue
+                }
+
+                val contentLength = connection.contentLengthLong.coerceAtLeast(0L)
+                val total = if (append) {
+                    UpdateTransferRange.completeSize(connection.getHeaderField("Content-Range"), existing, contentLength)
+                } else contentLength
+                require(total <= MAX_APK_BYTES) { "APK 超过大小限制" }
+                var downloaded = if (append) existing else 0L
+                onProgress(downloaded, total)
+
+                connection.inputStream.use { input ->
+                    FileOutputStream(part, append).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            ensureActive()
+                            if (cancelled) throw CancellationException("更新下载已取消")
+                            if (paused) {
+                                delay(250)
+                                continue
+                            }
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            downloaded += read
+                            require(downloaded <= MAX_APK_BYTES && (total == 0L || downloaded <= total)) {
+                                "APK 超过预期大小"
+                            }
+                            output.write(buffer, 0, read)
+                            onProgress(downloaded, total)
+                        }
+                        output.fd.sync()
+                    }
+                }
+
+                if (downloaded != total && total > 0) {
+                    existing = part.length()
+                    lastError = IllegalStateException("下载不完整: $downloaded/$total")
+                    continue
+                }
+                if (sha256(part) != manifest.apkSha256) {
+                    part.delete()
+                    existing = 0L
+                    lastError = IllegalStateException("APK SHA-256 校验失败")
+                    continue
+                }
+                verifyApk(part, manifest)
+                ensureActive()
+                if (cancelled) throw CancellationException("更新下载已取消")
+                check(part.renameTo(target)) { "无法保存已验证的 APK" }
+                return@withContext target
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                existing = if (part.isFile) part.length() else 0L
+                lastError = e
+            } finally {
+                connection.disconnect()
+            }
         }
+        throw (lastError ?: IllegalStateException("所有更新线路均下载失败，请检查网络后重试"))
     }
 
     private fun openConnection(rawUrl: String, offset: Long): HttpURLConnection {
@@ -136,18 +171,12 @@ class UpdateDownloader(private val context: Context) {
             require(url.protocol.equals("https", ignoreCase = true) && url.port in listOf(-1, 443) && url.userInfo == null) {
                 "只允许标准 HTTPS 下载地址"
             }
-            require(
-                url.host.lowercase() in setOf(
-                    "github.com",
-                    "objects.githubusercontent.com",
-                    "release-assets.githubusercontent.com",
-                ),
-            ) { "不受信任的下载域名: ${url.host}" }
+            require(UpdateConfig.isTrustedHost(url.host)) { "不受信任的下载域名: ${url.host}" }
 
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 20_000
-                readTimeout = 30_000
+                connectTimeout = 10_000
+                readTimeout = 25_000
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Escareal-WeChat-Updater")
                 setRequestProperty("Accept-Encoding", "identity")
