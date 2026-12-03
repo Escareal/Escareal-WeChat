@@ -1,4 +1,4 @@
-package com.github.wekite.ui.content
+﻿package com.github.wekite.ui.content
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
@@ -318,7 +318,7 @@ private fun ErrorDetailsSection(
 }
 
 private fun buildErrorReport(failedResults: List<ScanResult.Failed>) = buildString {
-    append("=== WeKite Dex 扫描错误报告 ===\n\n")
+    append("=== Escareal WeChat Dex 扫描错误报告 ===\n\n")
     failedResults.forEachIndexed { i, r ->
         append("${i + 1}. ${r.displayName}\n")
         append("   错误信息: ${r.error.message}\n")

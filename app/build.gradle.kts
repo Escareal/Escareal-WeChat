@@ -186,10 +186,10 @@ tasks.withType<KotlinCompile> {
 val adbProvider = androidComponents.sdkComponents.adb
 androidComponents {
     onVariants { variant ->
-        // 输出 APK 名带语义化版本号: WeKite-1.1-standard-release.apk
+        // 输出 APK 名带语义化版本号: Escareal-WeChat-1.0.0-standard-release.apk
         variant.outputs.forEach { output ->
             output.outputFileName.set(
-                "WeKite-${libs.versions.versionName.get()}-${variant.flavorName}-${variant.buildType}.apk"
+                "Escareal-WeChat-${libs.versions.versionName.get()}-${variant.flavorName}-${variant.buildType}.apk"
             )
         }
 
