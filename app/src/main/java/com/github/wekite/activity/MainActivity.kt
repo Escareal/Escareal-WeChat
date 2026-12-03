@@ -5,8 +5,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import com.github.wekite.activity.settings.EXTRA_SHOW_UPDATES
-import com.github.wekite.activity.settings.SettingsActivity
 import com.github.wekite.constants.PackageNames
 import com.github.wekite.loader.target.InstanceControl
 import com.topjohnwu.superuser.Shell
@@ -17,10 +15,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (callingPackage != PackageNames.WECHAT || savedInstanceState != null) { finish(); return }
-        if (intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
-            startActivity(Intent(this, SettingsActivity::class.java).putExtra(EXTRA_SHOW_UPDATES, true))
-            finish(); return
-        }
         val action = intent.getStringExtra(InstanceControl.ACTION)
         if (action != "scan" && action != "set") { finish(); return }
         val user = if (action == "set") intent.getIntExtra(InstanceControl.USER, -1) else null

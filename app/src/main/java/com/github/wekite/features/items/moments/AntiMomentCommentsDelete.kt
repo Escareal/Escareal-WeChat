@@ -123,7 +123,7 @@ object AntiMomentCommentsDelete : SwitchFeature(), IResolveDex {
     // ── hooks ────────────────────────────────────────────────────────────────────
 
     override fun onEnable() {
-        if (WeChatDatabaseGate.denied("AntiMomentCommentsDelete")) return
+        if (WeChatDatabaseGate.denied("AntiMomentCommentsDelete", coreMessageRead = true)) return
         // Safety net: block any raw DELETE SQL that bypasses the storage methods.
         listOf(
             methodSnsSqliteDbExecSql1,

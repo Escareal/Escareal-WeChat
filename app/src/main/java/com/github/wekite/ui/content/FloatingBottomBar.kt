@@ -188,7 +188,11 @@ fun FloatingBottomBar(
     // tint is removed entirely.
     val containerColor = when {
         isGlassTransparent -> Color.Transparent
-        isBlurEnabled -> colors.containerColor.copy(0.4f)
+        isBlurEnabled -> if (darkTheme) {
+            Color(0xFF141D29).copy(alpha = 0.34f)
+        } else {
+            Color(0xFFEAF4FF).copy(alpha = 0.24f)
+        }
         else -> colors.containerColor
     }
 

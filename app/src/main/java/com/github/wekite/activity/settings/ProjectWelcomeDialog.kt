@@ -102,7 +102,7 @@ internal fun ProjectWelcomeDialog(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "私人自用 · 本地配置 · 液态玻璃",
+                                text = "开源免费 · 本地配置 · 液态玻璃",
                                 fontSize = 12.sp,
                                 color = scheme.primary,
                                 fontWeight = FontWeight.Medium,
@@ -111,7 +111,7 @@ internal fun ProjectWelcomeDialog(
                     }
 
                     Text(
-                        text = "在「功能」页按分类管理开关，在「设置」页调整外观与当前微信实例配置。账号数据与偏好均按 Android 用户独立隔离。",
+                        text = "在「功能」页按分类管理开关，点击每个功能旁的「?」可查看重点说明；在「设置」页可调整外观、版本更新与微信实例配置。",
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         color = scheme.onBackground,
@@ -127,7 +127,7 @@ internal fun ProjectWelcomeDialog(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "说明：当前私有构建尚未配置可核实的作者联系方式与 QQ 群号，不提供外部加群链接。",
+                            text = "官方交流 QQ 群：${FeatureUiMetadata.OFFICIAL_QQ_GROUP}（可在「设置 → 关于」一键复制群号）",
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = scheme.onSurfaceVariantSummary,

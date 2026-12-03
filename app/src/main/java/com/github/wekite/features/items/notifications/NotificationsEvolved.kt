@@ -454,26 +454,39 @@ object NotificationsEvolved : ClickableFeature(), IResolveDex {
                             finishOnce()
                             return@retryOnMainThread
                         }
-                        // ⭐ v3.95（用户要求）：回复 = 发消息 + **再触发一次「标为已读」**。
-                        // 这里不复制任何收尾代码 —— 直接把已读按钮那条广播原样发一次，
-                        // 走的就是下面同一个 ACTION_MARK_READ 分支（同一份实现、同一时序）。
-                        // 按钮文字/位置/交互一律不变。
-                        WeLogger.i(TAG, "quick reply sent; dispatching mark-as-read for $targetWxId")
-                        dispatchMarkAsRead(context, targetWxId, notifyKey)
-                        // markAsRead 会经 updateUnreadByTalker 钩子清掉历史。按配置补回,
-                        // 让"下一条通知里能看到我刚回的那条"这个行为不因改成已读而丢失。
-                        appendHistory(targetWxId, preservedHistory)
-                        appendHistory(
-                            targetWxId,
-                            HistoryEntry(
-                                senderWxId = WeApi.selfWxId,
-                                senderName = null,
-                                text = replyContent,
-                                timestamp = System.currentTimeMillis(),
-                                messageId = null,
-                            ),
-                        )
+                        // 消息已发送成功: 无论后续标记已读是否成功, 都必须立刻结束通知栏转圈状态!
+                        // (此前若 markAsRead 返回 false 或 lastPostedNotifications 跨进程为空,
+                        // 会导致既未 cancel 也未重发通知, 通知栏回复按钮无限转圈。)
+                        WeLogger.i(TAG, "quick reply sent; finishing notification & marking read for $targetWxId")
+                        armRepostSuppression(targetWxId)
+                        clearConversationState(targetWxId)
+                        removeContentIntent(targetWxId)
+                        // 先释放 RemoteInput 广播，再取消通知，防止 Android 把旧 RemoteInput 状态刷回来
                         finishOnce()
+                        val cancelled = cancelConversationNotifications(notificationManager, targetWxId, notifyKey)
+                        watchForRepost(notificationManager, targetWxId, cancelled)
+                        // 异步尝试标记会话已读 (即使失败也不影响通知栏取消)，
+                        // 并在标已读完成后再补回历史，防止 updateUnreadByTalker 把刚补回的历史清掉
+                        retryOnMainThread(
+                            what = "quick-reply mark-as-read for $targetWxId",
+                            action = { storageProbe() },
+                        ) { ready ->
+                            if (ready) {
+                                runCatching { WeConversationApi.markAsRead(targetWxId) }
+                                    .onFailure { WeLogger.w(TAG, "quick-reply markAsRead failed for $targetWxId", it) }
+                            }
+                            appendHistory(targetWxId, preservedHistory)
+                            appendHistory(
+                                targetWxId,
+                                HistoryEntry(
+                                    senderWxId = WeApi.selfWxId,
+                                    senderName = null,
+                                    text = replyContent,
+                                    timestamp = System.currentTimeMillis(),
+                                    messageId = null,
+                                ),
+                            )
+                        }
                     }
                 }
 

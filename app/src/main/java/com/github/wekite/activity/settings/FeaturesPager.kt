@@ -131,18 +131,7 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
     }
 
     val categoryTiles = remember(revision, searchableItems) {
-        val totalEnabled = searchableItems.count(::isFeatureCurrentlyEnabled)
         buildList {
-            add(
-                CategoryTileSpec(
-                    id = ENABLED_FEATURES_CATEGORY,
-                    title = "已启用功能",
-                    icon = MaterialSymbols.Outlined.Checklist,
-                    subtitle = SettingsUiLogic.formatEnabledOverviewSubtitle(totalEnabled, searchableItems.size),
-                    active = totalEnabled > 0,
-                    emphasized = true,
-                ),
-            )
             for ((name, icon) in FEATURE_CATEGORIES) {
                 val categoryFeatures = FeaturesProvider.ALL_HOOK_ITEMS.filter { name in it.categories }
                 val enabledCount = categoryFeatures

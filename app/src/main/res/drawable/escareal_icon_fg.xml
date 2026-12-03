@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle drop shadow behind monogram (strictly inside 72dp adaptive safe zone) -->
+    <path
+        android:fillAlpha="0.24"
+        android:fillColor="#082447"
+        android:pathData="M39,35.5 L71,35.5 C72.9,35.5 74.5,37.1 74.5,39 C74.5,40.9 72.9,42.5 71,42.5 L44.5,42.5 L44.5,51.5 L66,51.5 C67.9,51.5 69.5,53.1 69.5,55 C69.5,56.9 67.9,58.5 66,58.5 L44.5,58.5 L44.5,68 L71,68 C72.9,68 74.5,69.6 74.5,71.5 C74.5,73.4 72.9,75 71,75 L39,75 C36.8,75 35.5,73.7 35.5,71.5 L35.5,39 C35.5,36.8 36.8,35.5 39,35.5 Z" />
+
+    <!-- Clean geometric crystal "E" monogram -->
+    <path android:pathData="M39,33.5 L71,33.5 C72.9,33.5 74.5,35.1 74.5,37 C74.5,38.9 72.9,40.5 71,40.5 L44.5,40.5 L44.5,49.5 L66,49.5 C67.9,49.5 69.5,51.1 69.5,53 C69.5,54.9 67.9,56.5 66,56.5 L44.5,56.5 L44.5,66 L71,66 C72.9,66 74.5,67.6 74.5,69.5 C74.5,71.4 72.9,73 71,73 L39,73 C36.8,73 35.5,71.7 35.5,69.5 L35.5,37 C35.5,34.8 36.8,33.5 39,33.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="73"
+                android:startX="54"
+                android:startY="33.5"
+                android:type="linear">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#F0F8FF" android:offset="0.65" />
+                <item android:color="#CFEBFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top-right crystal glint -->
+    <path
+        android:fillAlpha="0.92"
+        android:fillColor="#FFFFFF"
+        android:pathData="M74,25 L75.6,28.4 L79,30 L75.6,31.6 L74,35 L72.4,31.6 L69,30 L72.4,28.4 Z" />
+</vector>

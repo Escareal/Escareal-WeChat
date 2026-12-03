@@ -99,6 +99,31 @@ object WeHomeScreenPopupMenuApi : ApiFeature(), IResolveDex {
     // (那会让每次 getView 都反复安装/卸载 N 个全局的 ImageView.setImageResource Hook)
     private val hookedGetViewMethods = ConcurrentHashMap.newKeySet<Method>()
 
+    private fun findFirstImageView(view: android.view.View?): ImageView? {
+        if (view is ImageView) return view
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findFirstImageView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun applyCustomIcon(imageView: ImageView, drawable: Drawable) {
+        imageView.clearColorFilter()
+        imageView.imageTintList = null
+        // WeChat's WeImageView applies an internal mIconColor tint; clear it if present
+        runCatching {
+            imageView.reflekt().firstMethod {
+                name = "setIconColor"
+                parameters(int)
+            }.invoke(0)
+        }
+        imageView.visibility = android.view.View.VISIBLE
+        imageView.setImageDrawable(drawable.constantState?.newDrawable()?.mutate() ?: drawable)
+    }
+
     private fun hookAdapterGetViewOnce(baseAdapter: BaseAdapter) {
         val getView = baseAdapter.reflekt().firstMethod {
             name = "getView"
@@ -112,8 +137,9 @@ object WeHomeScreenPopupMenuApi : ApiFeature(), IResolveDex {
                 name = "setImageResource"
             }.hookBeforeDirectly {
                 val fakeResId = args[0] as Int
+                val drawable = fakeResIdToResMap[fakeResId] ?: return@hookBeforeDirectly
                 val imageView = thisObject as ImageView
-                imageView.setImageDrawable(fakeResIdToResMap[fakeResId] ?: return@hookBeforeDirectly)
+                applyCustomIcon(imageView, drawable)
                 result = null
             }
         }
@@ -121,6 +147,22 @@ object WeHomeScreenPopupMenuApi : ApiFeature(), IResolveDex {
         getView.hookAfter {
             unhook?.unhook()
             unhook = null
+            val rowView = result as? android.view.View ?: return@hookAfter
+            val position = args.getOrNull(0) as? Int ?: return@hookAfter
+            val adapter = thisObject as? BaseAdapter ?: return@hookAfter
+            val itemObj = runCatching { adapter.getItem(position) }.getOrNull() ?: return@hookAfter
+            val itemData = runCatching {
+                itemObj.reflekt().firstField { type = classMenuItemData.clazz }.get()
+            }.getOrNull() ?: return@hookAfter
+            val intFields = runCatching {
+                itemData.reflekt().fields { type = Int::class }
+            }.getOrNull() ?: return@hookAfter
+            val matchedDrawable = intFields.firstNotNullOfOrNull { field ->
+                val v = runCatching { field.get() as? Int }.getOrNull()
+                if (v != null) fakeResIdToResMap[v] else null
+            } ?: return@hookAfter
+            val imageView = findFirstImageView(rowView) ?: return@hookAfter
+            applyCustomIcon(imageView, matchedDrawable)
         }
     }
 

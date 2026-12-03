@@ -9,15 +9,20 @@ DEBUG=@DEBUG@
 SONAME=@SONAME@
 SUPPORTED_ABIS="@SUPPORTED_ABIS@"
 
-if [ "$BOOTMODE" ] && [ "$KSU" ]; then
-  ui_print "- Installing from KernelSU app"
-  ui_print "- KernelSU version: $KSU_KERNEL_VER_CODE (kernel) + $KSU_VER_CODE (ksud)"
+if [ "$BOOTMODE" ] && [ "$APATCH" ]; then
+  ui_print "- Installing from APatch app"
+  ui_print "- APatch version: ${APATCH_VER:-unknown} (${APATCH_VER_CODE:-unknown})"
+elif [ "$BOOTMODE" ] && [ "$KSU" ]; then
+  ui_print "- Installing from KernelSU / KernelSU Next / SukiSU app"
+  ui_print "- KernelSU version: ${KSU_KERNEL_VER_CODE:-unknown} (kernel) + ${KSU_VER_CODE:-unknown} (ksud)"
 elif [ "$BOOTMODE" ] && [ "$MAGISK_VER_CODE" ]; then
-  ui_print "- Installing from Magisk app"
+  ui_print "- Installing from Magisk app (${MAGISK_VER:-unknown})"
+elif [ "$BOOTMODE" ] && [ "$MMRL" ]; then
+  ui_print "- Installing from MMRL (${MMRL_VER:-unknown})"
 else
   ui_print "*********************************************************"
   ui_print "! Install from recovery is not supported"
-  ui_print "! Please install from KernelSU or Magisk app"
+  ui_print "! Please install from Magisk, KernelSU, KernelSU Next, SukiSU or APatch"
   abort    "*********************************************************"
 fi
 

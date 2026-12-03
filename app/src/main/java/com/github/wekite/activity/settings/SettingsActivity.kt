@@ -6,12 +6,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.Keep
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,7 +34,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -177,21 +184,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
                 ModuleTheme(darkTheme = dark) {
-                    if (intent.getBooleanExtra(EXTRA_SHOW_UPDATES, false)) {
-                        LiquidSettingsScene {
-                            val bottomInset = contentBottomInset(hasFloatingBar = false)
-                            MiuixListScaffold(
-                                title = "版本更新",
-                                navigationIcon = { SettingsBackButton(onClick = { finish() }) },
-                            ) {
-                                item {
-                                    Spacer(Modifier.height(12.dp))
-                                    LiquidGlassCard { UpdateSection(this@SettingsActivity) }
-                                }
-                                item { Spacer(Modifier.height(bottomInset)) }
-                            }
-                        }
-                    } else SettingsRoot(onFinish = { finish() }, showUpdates = false)
+                    SettingsRoot(onFinish = { finish() })
                 }
             }
         }
@@ -205,7 +198,6 @@ class SettingsActivity : ComponentActivity() {
 val FEATURE_CATEGORIES = listOf(
     "聊天" to MaterialSymbols.Outlined.Chat,
     "联系人与群组" to MaterialSymbols.Outlined.Contacts,
-    "红包与支付" to MaterialSymbols.Outlined.Payments,
     "朋友圈" to MaterialSymbols.Outlined.Camera,
     "音视频通话" to MaterialSymbols.Outlined.Call,
     "界面美化" to MaterialSymbols.Outlined.Imagesearch_roller,
@@ -227,7 +219,7 @@ private sealed interface SettingsNavTarget {
 }
 
 @Composable
-private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
+private fun SettingsRoot(onFinish: () -> Unit) {
     val activity = LocalComponentActivity.current
     val instanceState = remember { InstanceEnabledStateHolder(InstanceRuntime.enabled()) }
     var welcomeDismissedForSession by rememberSaveable { mutableStateOf(false) }
@@ -244,9 +236,7 @@ private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
     }
 
     val stack = remember {
-        mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main).apply {
-            if (showUpdates) add(SettingsNavTarget.Section(SettingsSection.Updates))
-        }
+        mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main)
     }
     val pagerState = rememberPagerState(pageCount = { TAB_ITEMS.size })
     val scope = rememberCoroutineScope()
@@ -256,7 +246,7 @@ private fun SettingsRoot(onFinish: () -> Unit, showUpdates: Boolean) {
             val isTopScreen = screen == stack.lastOrNull()
             CompositionLocalProvider(LocalIsTopSettingsScreen provides isTopScreen) {
                 LiquidSettingsScene {
-                    if (!showUpdates && screen == SettingsNavTarget.Main) {
+                    if (screen == SettingsNavTarget.Main) {
                         ProjectWelcomeDialog(
                             dismissedForSession = welcomeDismissedForSession,
                             onDismissForSession = { welcomeDismissedForSession = true },
@@ -459,7 +449,11 @@ fun MiuixListScaffold(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                modifier = Modifier.settingsGlassSurface(shape = SettingsHeaderShape, backdrop = headerBackdrop),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(SettingsHeaderShape)
+                    .clipToBounds()
+                    .settingsGlassSurface(shape = SettingsHeaderShape, backdrop = headerBackdrop),
                 color = Color.Transparent,
                 title = title,
                 scrollBehavior = scrollBehavior,
@@ -470,7 +464,8 @@ fun MiuixListScaffold(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
-                .fillMaxHeight()
+                .fillMaxSize()
+                .clipToBounds()
                 .then(scrollingLayer?.let { Modifier.layerBackdrop(it) } ?: Modifier)
                 .scrollEndHaptic()
                 .overScrollVertical()
@@ -535,6 +530,14 @@ fun FeatureRow(
     val context = LocalComponentActivity.current
     val configKey = item.name
     val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    var showHelp by remember(item.name) { mutableStateOf(false) }
+    val requiresRestart = remember(item.name) { FeatureUiMetadata.requiresRestart(item.name) }
+    val riskWarning = remember(item.name) { FeatureUiMetadata.riskWarning(item.name) }
+    val helpSummary = remember(item.name, item.description) {
+        FeatureUiMetadata.helpSummary(item.name, item.description)
+    }
+    val dark = ThemeSettings.themeMode.resolve()
+    val scheme = MiuixTheme.colorScheme
 
     DisposableEffect(item, configKey) {
         val callback = Runnable { latestOnCheckedChange(item.isEnabled) }
@@ -551,21 +554,31 @@ fun FeatureRow(
             WePrefs.putBool(configKey, requested)
             item.isEnabled = requested
             latestOnCheckedChange(requested)
+            if (requiresRestart) {
+                showToast(context, "「${item.name}」已保存，重启微信后生效")
+            } else {
+                showToast(context, "「${item.name}」已${if (requested) "开启" else "关闭"}（立即生效）")
+            }
         }
     }
 
-    when (item) {
-        is ClickableFeature -> BasicComponent(
-            onClick = {
-                runCatching { item.onClick(context) }
+    val clickableItem = item as? ClickableFeature
+    BasicComponent(
+        onClick = if (clickableItem != null) {
+            {
+                runCatching { clickableItem.onClick(context) }
                     .onFailure { WeLogger.e("SettingsActivity", "onClick failed for ${item.displayName}", it) }
-            },
-            endActions = {
-                if (!item.noSwitchWidget) {
-                    Switch(checked = checked, onCheckedChange = { toggle(it) })
-                }
-            },
-        ) {
+            }
+        } else {
+            { toggle(!checked) }
+        },
+        endActions = {
+            if (clickableItem == null || !clickableItem.noSwitchWidget) {
+                Switch(checked = checked, onCheckedChange = { toggle(it) })
+            }
+        },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.name,
@@ -576,31 +589,86 @@ fun FeatureRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (clickableItem != null) {
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        imageVector = MaterialSymbols.Outlined.Settings,
+                        contentDescription = "可配置功能",
+                        modifier = Modifier.size(16.dp),
+                        tint = scheme.onSurfaceVariantSummary,
+                    )
+                }
                 Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = MaterialSymbols.Outlined.Settings,
-                    contentDescription = "可配置功能",
+                // 小问号帮助按钮：点击展开重点说明
+                Box(
                     modifier = Modifier
-                        .padding(end = if (!item.noSwitchWidget) 8.dp else 0.dp)
-                        .size(18.dp),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (showHelp) scheme.primary.copy(alpha = 0.20f)
+                            else scheme.onSurfaceVariantSummary.copy(alpha = 0.12f),
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (showHelp) scheme.primary.copy(alpha = 0.55f)
+                            else scheme.onSurfaceVariantSummary.copy(alpha = 0.25f),
+                            shape = CircleShape,
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { showHelp = !showHelp },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (showHelp) scheme.primary else scheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+
+            if (requiresRestart) {
+                Text(
+                    text = "需重启微信生效",
+                    fontSize = 11.sp,
+                    color = scheme.primary.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            if (item.description.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+
+            if (riskWarning != null) {
                 Text(
-                    text = item.description,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    color = BasicComponentDefaults.summaryColor().color,
+                    text = "⚠ $riskWarning",
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = if (dark) Color(0xFFFFB74D) else Color(0xFFB45309),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
+            }
+
+            AnimatedVisibility(visible = showHelp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, end = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (dark) Color.White.copy(alpha = 0.07f)
+                            else Color(0xFF0E2A47).copy(alpha = 0.05f),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = helpSummary,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = BasicComponentDefaults.summaryColor().color,
+                    )
+                }
             }
         }
-
-        else -> SwitchPreference(
-            title = item.name,
-            summary = item.description,
-            checked = checked,
-            onCheckedChange = { toggle(it) },
-        )
     }
 }

@@ -33,15 +33,13 @@ object AntiMomentsDelete : SwitchFeature(), WeDatabaseListenerApi.IUpdateListene
     }
 
     private fun handleSnsRecord(values: ContentValues) {
-        val typeVal = values.get("type") as? Int ?: return
-        val sourceVal = values.get("sourceType") as? Int ?: return
-
-        if (!MomentsContentType.allTypeIds.contains(typeVal)) return
+        val sourceVal = values.getAsInteger("sourceType") ?: return
         if (sourceVal != 0) return
 
-        val kindName = MomentsContentType.fromId(typeVal)?.displayName ?: "Unknown[$typeVal]"
+        val typeVal = values.getAsInteger("type")
+        val kindName = typeVal?.let { MomentsContentType.fromId(it)?.displayName ?: "Type[$it]" } ?: "SnsInfo"
 
-        // 移除来源
+        // 移除来源 (阻止微信把该条朋友圈标记为已删除)
         values.remove("sourceType")
 
         // 注入水印

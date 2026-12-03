@@ -112,12 +112,12 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
         NavItem(MaterialSymbols.Outlined.Person, MaterialSymbols.OutlinedFilled.Person, "我")
     )
 
-    private var useFloating by prefOption("nav_bar_use_floating", false)
-    private var useBackdrop by prefOption("nav_bar_use_backdrop", false)
+    private var useFloating by prefOption("nav_bar_use_floating", true)
+    private var useBackdrop by prefOption("nav_bar_use_backdrop", true)
     private var animatePageChange by prefOption("nav_bar_animate_page_change", true)
     private var showFinderBadge by prefOption("nav_bar_show_finder_badge", true)
     private var hideLabels by prefOption("nav_bar_hide_labels", false)
-    private var blurRadius by prefOption("nav_bar_blur_radius", 8)
+    private var blurRadius by prefOption("nav_bar_blur_radius", 14)
 
     private const val MIN_BLUR_RADIUS = 0
     private const val MAX_BLUR_RADIUS = 40

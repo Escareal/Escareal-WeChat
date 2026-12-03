@@ -72,14 +72,18 @@ object MessageTimeEnhancements : ClickableFeature(),
 
     private var timeFormat by prefOption("msg_time_pattern", "yyyy/MM/dd HH:mm:ss")
     private var textSize by prefOption("msg_time_text_size", 11)
-    private var displayFormat by prefOption("msg_time_display_format", $$"$time | $type")
+    private var displayFormat by prefOption("msg_time_display_format", $$"$time")
     private var isAlwaysCentered by prefOption("msg_time_always_centered", false)
     private var isAlwaysVisible by prefOption("msg_time_always_visible", false)
     private var textColorLight by prefOption("msg_time_color_light", "gray")
     private var textColorDark by prefOption("msg_time_color_dark", "gray")
 
     private fun getFormattedText(msgInfo: MessageInfo): String {
-        var result = displayFormat
+        // 自动迁移旧默认值 "$time | $type"，避免消息时间后面附带 "| 3" 等消息类型编号
+        val rawFormat = displayFormat.let {
+            if (it.trim() == $$"$time | $type" || it.trim() == $$"$time|$type") $$"$time" else it
+        }
+        var result = rawFormat
 
         if (result.contains($$"$time")) {
             val timeStr = formatEpoch(msgInfo.createTime, timeFormat)

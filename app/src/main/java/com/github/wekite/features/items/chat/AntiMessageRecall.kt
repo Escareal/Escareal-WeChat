@@ -31,8 +31,17 @@ import com.github.wekite.utils.HookParam
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.formatEpoch
 import com.github.wekite.utils.android.showToast
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.github.wekite.features.api.ui.WeChatMessageViewApi
+import com.github.wekite.utils.android.isDarkMode
 
 internal object AntiRecallNoticeFormatter {
     const val DEFAULT_PATTERN = $$"「$sender」尝试撤回上一条消息 (已阻止)"
@@ -132,15 +141,17 @@ internal class RecallDeduplicator(private val maxEntries: Int = 256) {
     }
 }
 
-@Feature(name = "防撤回", categories = ["聊天"], description = "阻止撤回消息")
-object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener {
+@Feature(name = "防撤回", categories = ["聊天"], description = "阻止撤回消息，并以液态玻璃胶囊样式提示")
+object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListener, WeChatMessageViewApi.ICreateViewListener {
 
     private const val TAG = "AntiMessageRecall"
     private const val DEFAULT_TIME_FORMAT = "yyyy/MM/dd HH:mm:ss"
+    private const val GLASS_CAPSULE_TAG_KEY = 0x574B5243 // 'WKRC'
     private val recallDeduplicator = RecallDeduplicator()
 
     private var recallOutgoing by prefOption("recall_outgoing", false)
     private var extraNotice by prefOption("recall_extra_notice", false)
+    private var glassCapsule by prefOption("recall_glass_capsule", true)
     private var markerMode by prefOption("recall_notice_marker", 0)
     private val noticeHandler by lazy { Handler(Looper.getMainLooper()) }
     private var pattern by prefOption("recall_pattern", AntiRecallNoticeFormatter.DEFAULT_PATTERN)
@@ -150,11 +161,125 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
 
     override fun onEnable() {
         WeXmlParserApi.addListener(this)
+        WeChatMessageViewApi.addListener(this)
     }
 
     override fun onDisable() {
         WeXmlParserApi.removeListener(this)
+        WeChatMessageViewApi.removeListener(this)
         recallDeduplicator.clear()
+    }
+
+    private fun isAntiRecallNoticeText(text: CharSequence?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val s = text.toString()
+        return s.contains("已阻止") || s.contains("〔撤回〕") || s.startsWith("↶ ") || s.contains("尝试撤回")
+    }
+
+    private fun findSystemNoticeTextView(view: View): TextView? {
+        if (view is TextView && isAntiRecallNoticeText(view.text)) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findSystemNoticeTextView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private data class SavedNoticeStyle(
+        val background: android.graphics.drawable.Drawable?,
+        val padLeft: Int,
+        val padTop: Int,
+        val padRight: Int,
+        val padBottom: Int,
+        val gravity: Int,
+        val textColors: android.content.res.ColorStateList?,
+        val elevation: Float,
+    )
+
+    private fun clearCapsuleIfTagged(view: View) {
+        if (view is TextView) {
+            val saved = view.getTag(GLASS_CAPSULE_TAG_KEY) as? SavedNoticeStyle
+            if (saved != null) {
+                view.background = saved.background
+                view.setPadding(saved.padLeft, saved.padTop, saved.padRight, saved.padBottom)
+                view.gravity = saved.gravity
+                saved.textColors?.let { view.setTextColor(it) }
+                view.elevation = saved.elevation
+                view.setTag(GLASS_CAPSULE_TAG_KEY, null)
+                return
+            }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                clearCapsuleIfTagged(view.getChildAt(i))
+            }
+        }
+    }
+
+    override fun onCreateView(param: HookParam, view: View) {
+        if (!glassCapsule) {
+            clearCapsuleIfTagged(view)
+            return
+        }
+        val msgInfo = WeChatMessageViewApi.getMsgInfoFromParam(param)
+        if (msgInfo.typeCode != MessageType.SYSTEM.code) {
+            clearCapsuleIfTagged(view)
+            return
+        }
+        val tv = findSystemNoticeTextView(view)
+        if (tv == null) {
+            clearCapsuleIfTagged(view)
+            return
+        }
+        if (tv.getTag(GLASS_CAPSULE_TAG_KEY) !is SavedNoticeStyle) {
+            tv.setTag(
+                GLASS_CAPSULE_TAG_KEY,
+                SavedNoticeStyle(
+                    background = tv.background,
+                    padLeft = tv.paddingLeft,
+                    padTop = tv.paddingTop,
+                    padRight = tv.paddingRight,
+                    padBottom = tv.paddingBottom,
+                    gravity = tv.gravity,
+                    textColors = tv.textColors,
+                    elevation = tv.elevation,
+                ),
+            )
+        }
+        val context = tv.context
+        val dm = context.resources.displayMetrics
+        val dark = context.isDarkMode
+        val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, dm).toInt().coerceAtLeast(1)
+        val padH = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 14f, dm).toInt()
+        val padV = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6f, dm).toInt()
+        val pillDrawable = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (dark) {
+                intArrayOf(
+                    AndroidColor.argb(145, 36, 56, 78),
+                    AndroidColor.argb(120, 20, 32, 48),
+                )
+            } else {
+                intArrayOf(
+                    AndroidColor.argb(190, 236, 247, 255),
+                    AndroidColor.argb(165, 214, 235, 252),
+                )
+            },
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 999f, dm)
+            setStroke(
+                strokePx,
+                if (dark) AndroidColor.argb(95, 165, 216, 255) else AndroidColor.argb(210, 255, 255, 255),
+            )
+        }
+        tv.background = pillDrawable
+        tv.setPadding(padH, padV, padH, padV)
+        tv.gravity = Gravity.CENTER
+        tv.setTextColor(if (dark) AndroidColor.rgb(220, 238, 255) else AndroidColor.rgb(24, 62, 98))
+        tv.elevation = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 2f, dm)
     }
 
     private const val TYPE_KEY = $$".sysmsg.$type"
@@ -216,6 +341,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
         showComposeDialog(context) {
             var recallOutgoingInput by remember { mutableStateOf(recallOutgoing) }
             var extraNoticeInput by remember { mutableStateOf(extraNotice) }
+            var glassCapsuleInput by remember { mutableStateOf(glassCapsule) }
             var markerInput by remember { mutableStateOf(markerMode.coerceIn(0, 2)) }
             var patternInput by remember { mutableStateOf(pattern) }
             var timeFormatInput by remember { mutableStateOf(timeFormat) }
@@ -223,6 +349,16 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                 title = { Text("防撤回") },
                 text = {
                     DefaultColumn {
+                        ListItem(
+                            colors = dialogListItemColors(),
+                            modifier = Modifier.clickable { glassCapsuleInput = !glassCapsuleInput },
+                            trailingContent = {
+                                Switch(checked = glassCapsuleInput, onCheckedChange = null, colors = dialogSwitchColors())
+                            },
+                            headlineContent = { Text("液态玻璃胶囊样式") },
+                            supportingContent = { Text("以半透明胶囊玻璃气泡显示防撤回提示") },
+                        )
+
                         ListItem(
                             colors = dialogListItemColors(),
                             modifier = Modifier.clickable { recallOutgoingInput = !recallOutgoingInput },
@@ -302,6 +438,7 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
                         }
                         recallOutgoing = recallOutgoingInput
                         extraNotice = extraNoticeInput
+                        glassCapsule = glassCapsuleInput
                         markerMode = markerInput
                         pattern = patternInput
                         timeFormat = timeFormatInput
