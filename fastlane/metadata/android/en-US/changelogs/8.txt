@@ -1,0 +1,4 @@
+- Ground-up iOS 26 Liquid Glass UI/UX rebuild across both standalone Hub and in-WeChat settings
+- Unified Root Module ZIP supporting Magisk, KernelSU, KernelSU Next, APatch, and SukiSU
+- Standalone LSPosed / Vector APK preserved
+- Update button now opens GitHub Releases directly in browser

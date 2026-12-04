@@ -1,0 +1,9 @@
+{
+    "name":  "Escareal WeChat Official Repository",
+    "base_url":  "https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/mmrl/",
+    "website":  "https://github.com/Escareal/Escareal-WeChat",
+    "support":  "https://github.com/Escareal/Escareal-WeChat/issues",
+    "donate":  "",
+    "submission":  "https://github.com/Escareal/Escareal-WeChat",
+    "description":  "Official MMRL-compatible Root module repository for Escareal WeChat (GPL-3.0)."
+}

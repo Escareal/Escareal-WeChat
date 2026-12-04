@@ -58,12 +58,21 @@
 - Android 9（API 28）及以上设备（当前主要面向微信 `8.0.80` / versionCode `3220` 进行适配）。
 - 已安装 Root 方案（Magisk / KernelSU / KernelSU Next / SukiSU / APatch）及 Xposed 框架（LSPosed / Vector v2.2）或 Zygisk 环境。
 
-### 2. 标准安装步骤（LSPosed / Vector）
-1. 前往 [Releases](https://github.com/Escareal/Escareal-WeChat/releases) 下载最新已签名 APK 并安装。
+### 2. 安装方式一：统一 Root 模块 ZIP（Magisk / KernelSU / KernelSU Next / APatch / SukiSU）
+1. 前往 [Releases](https://github.com/Escareal/Escareal-WeChat/releases/latest) 下载 `Escareal-WeChat-<version>-zygisk.zip`。
+2. 在 **Magisk（开启 Zygisk）/ KernelSU / KernelSU Next / APatch / SukiSU**（配合 ZygiskNext 或 ReZygisk）中直接刷入 ZIP 并重启。
+3. 支持通过模块 **WebUI** 或 **Action** 按钮管理主微信（User 0）与分身微信（User 999）的注入开关，且内置 `updateJson` 支持管理器内在线更新。
+4. **MMRL 用户**可直接添加官方兼容仓库地址：
+   ```text
+   https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/mmrl/
+   ```
+
+### 3. 安装方式二：独立 APK（LSPosed / Vector）
+1. 前往 [Releases](https://github.com/Escareal/Escareal-WeChat/releases/latest) 下载最新已签名 APK（`Escareal-WeChat-<version>-standard-debug.apk`）并安装。
 2. 打开 **LSPosed / Vector** → 启用 **Escareal WeChat** 模块 → 在作用域中勾选 **微信（`com.tencent.mm`）**。
 3. 强行停止并重新打开微信，在微信右上角 **`+` 菜单** 或 **设置** 中即可进入 **Escareal WeChat** 设置页。
 
-### 3. ColorOS 分身（User 999）与 Vector v2.2 配置说明
+### 4. ColorOS 分身（User 999）与 Vector v2.2 配置说明
 由于 ColorOS 对 999 分身用户做了系统级隐藏，Vector v2.2 图形界面可能不会直接显示分身微信。如需同时启用主微信与分身，请在 Root 终端执行：
 
 ```sh
@@ -95,4 +104,4 @@ su -c "/data/adb/modules/zygisk_vector/cli scope ls dev.escareal.wechat"
 
 ## 📄 开源协议
 
-本项目基于 [GNU General Public License v3.0](LICENSE) 发布。使用、修改与分发请遵守 GPL-3.0 协议。
+本项目由 **Escareal** 维护，基于 [GNU General Public License v3.0](LICENSE) 开源发布。使用、修改与再分发请遵守 GPL-3.0 协议。

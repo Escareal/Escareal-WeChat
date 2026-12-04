@@ -1,5 +1,7 @@
 id=${moduleId}
 name=${moduleName}
-version=${versionName}
+version=v${versionName}
 versionCode=${versionCode}
-description=Escareal WeChat 私人模块，微信外观与本地功能设置，可按 Android 用户管理注入目标。
+author=Escareal
+description=开源微信增强模块 — iOS 26 液态玻璃原生 UI · 本地配置 · 适配 Magisk / KernelSU / KernelSU Next / APatch / SukiSU (Zygisk) 与多用户分身独立管理（GPL-3.0）。
+updateJson=https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/update.json

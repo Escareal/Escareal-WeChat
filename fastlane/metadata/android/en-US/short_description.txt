@@ -1,0 +1,1 @@
+Open-source WeChat enhancement module with iOS 26 Liquid Glass UI

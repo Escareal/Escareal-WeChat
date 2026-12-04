@@ -1,0 +1,9 @@
+Escareal WeChat 是一款完全免费、基于 GNU GPL v3.0 开源的微信增强模块。
+
+核心特性：
+- 全新 Apple iOS 26 风格 Liquid Glass 液态玻璃原生界面（实时背景模糊、AGSL 边缘折射、RGB 微色散、双弧高光，浅/深色双模式）。
+- 聊天增强：防撤回（液态玻璃胶囊样式）、左滑引用、自动发送原图、禁止上传正在输入、群成员身份标注。
+- 界面美化：首页悬浮液态玻璃底栏、自定义背景与启动动画（静图/GIF/视频/实况/系统壁纸透传）、消息时间增强。
+- 朋友圈与内容净化：朋友圈/评论防撤回、广告拦截、自动刷新。
+- 多用户与分身独立管理：按 Android User ID 区分主微信（User 0）与分身微信（User 999），支持独立开关与独立配置。
+- 纯本地运行、零遥测，支持 LSPosed / Vector 独立 APK 与 Magisk / KernelSU / KernelSU Next / APatch / SukiSU 统一 Root 模块 ZIP。

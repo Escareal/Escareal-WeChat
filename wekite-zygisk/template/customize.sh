@@ -10,20 +10,30 @@ SONAME=@SONAME@
 SUPPORTED_ABIS="@SUPPORTED_ABIS@"
 
 if [ "$BOOTMODE" ] && [ "$APATCH" ]; then
-  ui_print "- Installing from APatch app"
+  ui_print "- Installing from APatch"
   ui_print "- APatch version: ${APATCH_VER:-unknown} (${APATCH_VER_CODE:-unknown})"
+elif [ "$BOOTMODE" ] && [ "$SUKISU" ]; then
+  ui_print "- Installing from SukiSU"
+  ui_print "- SukiSU version: ${KSU_KERNEL_VER_CODE:-unknown} (kernel) + ${KSU_VER_CODE:-unknown} (ksud)"
+elif [ "$BOOTMODE" ] && [ "$KSU_NEXT" ]; then
+  ui_print "- Installing from KernelSU Next"
+  ui_print "- KernelSU Next version: ${KSU_KERNEL_VER_CODE:-unknown} (kernel) + ${KSU_VER_CODE:-unknown} (ksud)"
 elif [ "$BOOTMODE" ] && [ "$KSU" ]; then
-  ui_print "- Installing from KernelSU / KernelSU Next / SukiSU app"
+  ui_print "- Installing from KernelSU / KernelSU Next / SukiSU"
   ui_print "- KernelSU version: ${KSU_KERNEL_VER_CODE:-unknown} (kernel) + ${KSU_VER_CODE:-unknown} (ksud)"
 elif [ "$BOOTMODE" ] && [ "$MAGISK_VER_CODE" ]; then
-  ui_print "- Installing from Magisk app (${MAGISK_VER:-unknown})"
+  ui_print "- Installing from Magisk (${MAGISK_VER:-unknown})"
 elif [ "$BOOTMODE" ] && [ "$MMRL" ]; then
   ui_print "- Installing from MMRL (${MMRL_VER:-unknown})"
 else
   ui_print "*********************************************************"
   ui_print "! Install from recovery is not supported"
-  ui_print "! Please install from Magisk, KernelSU, KernelSU Next, SukiSU or APatch"
+  ui_print "! Please install from Magisk, KernelSU, KernelSU Next, SukiSU, APatch or MMRL"
   abort    "*********************************************************"
+fi
+
+if [ -n "$API" ] && [ "$API" -lt 28 ]; then
+  abort "! Android 9 (API 28) or higher is required (current API: $API)"
 fi
 
 case "$MODPATH" in
@@ -33,20 +43,48 @@ esac
 [ ! -L "$MODPATH" ] || abort "! Installation directory must not be a symbolic link"
 
 VERSION=$(grep_prop version "${TMPDIR}/module.prop")
-ui_print "- Installing $SONAME $VERSION"
+VERSION_CODE=$(grep_prop versionCode "${TMPDIR}/module.prop")
+PREV_VERSION=$(grep_prop version "/data/adb/modules/escareal_wechat/module.prop" 2>/dev/null)
+PREV_VERSION_CODE=$(grep_prop versionCode "/data/adb/modules/escareal_wechat/module.prop" 2>/dev/null)
+if [ -n "$PREV_VERSION_CODE" ] && [ -n "$VERSION_CODE" ]; then
+  if [ "$VERSION_CODE" -gt "$PREV_VERSION_CODE" ]; then
+    ui_print "- Upgrading Escareal WeChat: ${PREV_VERSION:-$PREV_VERSION_CODE} -> $VERSION"
+  elif [ "$VERSION_CODE" -lt "$PREV_VERSION_CODE" ]; then
+    ui_print "- Rolling back Escareal WeChat: ${PREV_VERSION:-$PREV_VERSION_CODE} -> $VERSION"
+  else
+    ui_print "- Reinstalling Escareal WeChat $VERSION"
+  fi
+else
+  ui_print "- Installing Escareal WeChat $VERSION"
+fi
 
-# check architecture
+# Check architecture (native arm64/arm, or ARM-translated Android emulator with arm64-v8a/armeabi-v7a abilist)
+EFFECTIVE_ARCH="$ARCH"
 support=false
-for abi in $SUPPORTED_ABIS
-do
-  if [ "$ARCH" == "$abi" ]; then
+for abi in $SUPPORTED_ABIS; do
+  if [ "$EFFECTIVE_ARCH" = "$abi" ]; then
     support=true
   fi
 done
-if [ "$support" == "false" ]; then
-  abort "! Unsupported platform: $ARCH"
+if [ "$support" = "false" ]; then
+  ABILIST="$(getprop ro.product.cpu.abilist) $(getprop ro.system.product.cpu.abilist)"
+  case " $ABILIST " in
+    *arm64-v8a*)
+      EFFECTIVE_ARCH="arm64"
+      support=true
+      ui_print "- Detected ARM64 ABI translation on $ARCH host"
+      ;;
+    *armeabi-v7a*)
+      EFFECTIVE_ARCH="arm"
+      support=true
+      ui_print "- Detected ARM32 ABI translation on $ARCH host"
+      ;;
+  esac
+fi
+if [ "$support" = "false" ]; then
+  abort "! Unsupported platform: $ARCH (requires arm64-v8a or armeabi-v7a)"
 else
-  ui_print "- Device platform: $ARCH"
+  ui_print "- Device platform: $ARCH (target ABI: $EFFECTIVE_ARCH)"
 fi
 
 ui_print "- Extracting verify.sh"
@@ -80,9 +118,9 @@ if [ -n "$(getprop ro.product.cpu.abilist32)" ] || [ -n "$(getprop ro.system.pro
   HAS32BIT=true
 fi
 
-mkdir "$MODPATH/zygisk"
+mkdir -p "$MODPATH/zygisk"
 
-if [ "$ARCH" = "arm64" ]; then
+if [ "$EFFECTIVE_ARCH" = "arm64" ]; then
   if [ "$HAS32BIT" = true ]; then
     extract "$ZIPFILE" "lib/armeabi-v7a/lib$SONAME.so" "$MODPATH/zygisk" true
     mv "$MODPATH/zygisk/lib$SONAME.so" "$MODPATH/zygisk/armeabi-v7a.so"
@@ -91,7 +129,7 @@ if [ "$ARCH" = "arm64" ]; then
   ui_print "- Extracting arm64 libraries"
   extract "$ZIPFILE" "lib/arm64-v8a/lib$SONAME.so" "$MODPATH/zygisk" true
   mv "$MODPATH/zygisk/lib$SONAME.so" "$MODPATH/zygisk/arm64-v8a.so"
-elif [ "$ARCH" = "arm" ]; then
+elif [ "$EFFECTIVE_ARCH" = "arm" ]; then
   ui_print "- Extracting arm libraries"
   extract "$ZIPFILE" "lib/armeabi-v7a/lib$SONAME.so" "$MODPATH/zygisk" true
   mv "$MODPATH/zygisk/lib$SONAME.so" "$MODPATH/zygisk/armeabi-v7a.so"
@@ -113,8 +151,7 @@ extract_payload_dex() {
     abort "! Unable to extract DEX payload from $payload_apk"
 
   dex_max=0
-  for dex_path in "$installed_payload_dir"/classes*.dex
-  do
+  for dex_path in "$installed_payload_dir"/classes*.dex; do
     [ -f "$dex_path" ] || continue
     dex_name=${dex_path##*/}
     case "$dex_name" in
@@ -141,8 +178,7 @@ extract_payload_dex() {
   : > "$installed_payload_dir/dex.list" ||
     abort "! Unable to create DEX list for $payload_apk"
   dex_number=1
-  while [ "$dex_number" -le "$dex_max" ]
-  do
+  while [ "$dex_number" -le "$dex_max" ]; do
     if [ "$dex_number" -eq 1 ]; then
       dex_name=classes.dex
     else
@@ -156,11 +192,11 @@ extract_payload_dex() {
   done
 }
 
-ui_print "- Extracting WeKite payload"
+ui_print "- Extracting Escareal WeChat payload"
 mkdir -p "$MODPATH/payload"
 extract "$ZIPFILE" "payload/wekite.apk" "$MODPATH"
 extract_payload_dex "$MODPATH/payload/wekite.apk" "$MODPATH/payload"
-ui_print "  WeKite payload installed to $MODPATH/payload"
+ui_print "  Payload installed to $MODPATH/payload"
 
 ui_print "- Setting permissions"
 set_perm_recursive "$MODPATH/zygisk" 0 0 0755 0644
@@ -171,6 +207,21 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/config.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
+
+# Best-effort sync of the companion app (supports upgrade & rollback with -r -d).
+if command -v pm >/dev/null 2>&1 && [ "$(getprop sys.boot_completed)" = "1" ]; then
+  ui_print "- Syncing companion app (dev.escareal.wechat)"
+  if pm install -r -d "$MODPATH/payload/wekite.apk" >/dev/null 2>&1; then
+    ui_print "  Companion app synced successfully"
+  else
+    ui_print "  ! Companion app auto-sync skipped (install standalone APK manually if needed)"
+  fi
+fi
+
+# Preserve existing injection-targets.tsv across upgrades/rollbacks.
+if [ -f /data/adb/escareal_wechat/injection-targets.tsv ]; then
+  ui_print "- Preserved existing injection target configuration"
+fi
 
 # KernelSU assigns the WebUI directory's mode and SELinux context itself.
 # Do not include $MODPATH/webroot in a recursive set_perm call.

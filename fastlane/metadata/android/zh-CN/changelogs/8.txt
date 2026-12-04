@@ -1,0 +1,4 @@
+- 全新 iOS 26 风格 Liquid Glass 原生 UI 重构（外部控制中心与微信内置设置统一视觉体系）
+- 新增统一 Root 模块 ZIP，适配 Magisk / KernelSU / KernelSU Next / APatch / SukiSU
+- 保留 LSPosed / Vector 独立 APK 安装方式
+- 检查更新点击下载直接跳转 GitHub Releases 页面

@@ -1,0 +1,8 @@
+Escareal WeChat is a free, open-source (GNU GPL v3.0) WeChat enhancement module for rooted Android devices.
+
+Highlights:
+- Ground-up iOS 26 Liquid Glass native UI powered by hardware-accelerated GraphicsLayer backdrop capture and single-pass AGSL shaders, supporting both light and dark modes.
+- Chat enhancements: anti-recall with glass pill indicators, swipe-to-quote, auto original image, typing indicator privacy, and group role badges.
+- Visual customization: floating Liquid Glass bottom bar, custom backgrounds & splash animations (image, GIF, video, live, system wallpaper passthrough).
+- Multi-user & clone management: independent status and per-user toggles for primary (User 0) and cloned WeChat (e.g. User 999).
+- Fully local with zero telemetry. Supports both standalone LSPosed / Vector APK and unified Zygisk Root Module ZIP (Magisk, KernelSU, KernelSU Next, APatch, SukiSU).

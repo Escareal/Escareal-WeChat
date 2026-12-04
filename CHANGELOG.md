@@ -2,6 +2,21 @@
 
 本文件记录 **Escareal WeChat** 各公开发行版本的主要变更。
 
+## [v1.1.0] - 2026-12-04
+
+### 全新 iOS 26 Liquid Glass UI/UX 重构
+- 彻底推翻旧版内置与外部设置界面，统一重构为 Apple iOS 26 风格 Liquid Glass 视觉体系（`LiquidGlassV2` V3 AGSL 单 Pass 实时折射、凸透镜放大、3 采样 RGB 色散、双弧 Fresnel 镜面高光与 360° 玻璃细边）。
+- 全新独立控制中心（`EscarealHubActivity`）与内置设置（`SettingsActivity`）共享统一组件库：`LiquidGlassScaffold`、`LiquidGlassFloatingDock`（三 Tab 液态水滴 + 独立搜索圆珠）、`LiquidGlassOrbButton`、`LiquidGlassSwitch`、`LiquidGlassSegmentedControl`、`LiquidGlassModal`、`LiquidGlassOptionSheet`。
+- 浅色与深色模式全部重构，强化对比度、可访问性语义与动画性能。
+
+### 统一 Root 模块 ZIP 与多平台分发
+- 新增统一 Root 模块 ZIP（`Escareal-WeChat-1.1.0-zygisk.zip`），同时适配 **Magisk / KernelSU / KernelSU Next / APatch / SukiSU**，内置 SHA-256 校验、WebUI 注入目标管理、`action.sh` 快捷入口与热升级/回滚支持。
+- 完整保留 **LSPosed / Vector** 独立 APK 安装方式（`Escareal-WeChat-1.1.0-standard-debug.apk`）。
+- 新增标准 `update.json` 与 **MMRL 兼容仓库**（`mmrl/json/modules.json`），支持一键订阅更新。
+
+### 更新机制优化
+- 设置页检查更新后点击下载直接跳转至 GitHub 开源仓库 Releases 页面，不再在微信进程内执行下载与安装跳转，彻底规避分身系统弹窗冲突。
+
 ## [v1.0.1] - 2026-12-03
 
 ### 视觉与交互升级

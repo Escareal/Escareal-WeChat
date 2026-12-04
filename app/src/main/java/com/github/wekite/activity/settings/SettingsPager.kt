@@ -3,6 +3,8 @@ package com.github.wekite.activity.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -64,9 +66,8 @@ import com.github.wekite.constants.Preferences
 import com.github.wekite.dexkit.cache.DexCacheManager
 import com.github.wekite.features.api.update.GitHubReleaseClient
 import com.github.wekite.features.api.update.UpdateChannel
-import com.github.wekite.features.api.update.UpdateDownloader
+import com.github.wekite.features.api.update.UpdateConfig
 import com.github.wekite.features.api.update.UpdateInfo
-import com.github.wekite.features.api.update.UpdateInstaller
 import com.github.wekite.features.items.chat.AntiMessageRecall
 import com.github.wekite.preferences.WePrefs
 import com.github.wekite.ui.content.liquid.GlassDivider
@@ -101,7 +102,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ColorPicker
-import java.io.File
 
 // ---------------------------------------------------------------------------
 //  Tab 3 — Settings (100% Bespoke iOS 26 Liquid Glass)
@@ -284,8 +284,6 @@ private sealed interface UpdateUiState {
     data object Checking : UpdateUiState
     data object NoUpdate : UpdateUiState
     data class Available(val info: UpdateInfo) : UpdateUiState
-    data class Downloading(val progress: Int, val paused: Boolean) : UpdateUiState
-    data class Ready(val file: File) : UpdateUiState
     data class Error(val message: String) : UpdateUiState
 }
 
@@ -294,11 +292,26 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     val palette = LocalLiquidPalette.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
-    var downloader by remember { mutableStateOf<UpdateDownloader?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
 
+    val openGitHubRepo: (String?) -> Unit = { preferredUrl ->
+        val repo = UpdateConfig.publicRepository.ifBlank { "Escareal/Escareal-WeChat" }
+        val targetUrl = preferredUrl?.takeIf { it.startsWith("https://") }
+            ?: "https://github.com/$repo/releases/latest"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(intent)
+            showUpdateDialog = false
+        }.onFailure {
+            showToast(context, "未找到可用浏览器，请手动访问 github.com/$repo")
+        }
+    }
+
     val checkUpdate: () -> Unit = {
-        if (state !is UpdateUiState.Checking && downloader == null) {
+        if (state !is UpdateUiState.Checking) {
             state = UpdateUiState.Checking
             showUpdateDialog = true
             scope.launch {
@@ -308,7 +321,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    UpdateUiState.Error(error.message ?: "检查更新失败，请检查网络后重试")
+                    UpdateUiState.Error(error.message ?: "检查更新失败，可直接前往 GitHub 仓库查看")
                 }
                 state = next
                 when (next) {
@@ -324,44 +337,12 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
         }
     }
 
-    val startDownload: (UpdateInfo) -> Unit = { info ->
-        val d = UpdateDownloader(context)
-        downloader = d
-        state = UpdateUiState.Downloading(0, false)
-        scope.launch {
-            try {
-                var lastProgress = -1
-                val file = d.download(info) { done, total ->
-                    val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
-                    if (percent == lastProgress) return@download
-                    lastProgress = percent
-                    context.runOnUiThread {
-                        if (downloader === d) {
-                            val paused = (state as? UpdateUiState.Downloading)?.paused == true
-                            state = UpdateUiState.Downloading(percent, paused)
-                        }
-                    }
-                }
-                state = UpdateUiState.Ready(file)
-            } catch (e: CancellationException) {
-                if (downloader === d) state = UpdateUiState.Idle
-                throw e
-            } catch (e: Exception) {
-                if (downloader === d) state = UpdateUiState.Error(e.message ?: "下载失败")
-            } finally {
-                if (downloader === d) downloader = null
-            }
-        }
-    }
-
     val statusSuffix = when (val s = state) {
         UpdateUiState.Idle -> "点击检查更新"
         UpdateUiState.Checking -> "正在检查更新…"
         UpdateUiState.NoUpdate -> "已是最新版本"
-        is UpdateUiState.Available -> "发现新版本 ${s.info.manifest.versionName} · 点击更新"
-        is UpdateUiState.Downloading -> "正在下载 ${s.progress}%"
-        is UpdateUiState.Ready -> "安装包已校验 · 点击安装"
-        is UpdateUiState.Error -> "检查失败，点击重试"
+        is UpdateUiState.Available -> "发现新版本 ${s.info.manifest.versionName} · 前往 GitHub 下载"
+        is UpdateUiState.Error -> "检查失败，点击重试或前往 GitHub"
     }
 
     LiquidGlassRow(
@@ -372,9 +353,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
         showChevron = true,
         onClick = {
             when (state) {
-                is UpdateUiState.Available,
-                is UpdateUiState.Downloading,
-                is UpdateUiState.Ready -> showUpdateDialog = true
+                is UpdateUiState.Available -> showUpdateDialog = true
                 else -> checkUpdate()
             }
         },
@@ -384,15 +363,13 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
         show = showUpdateDialog && (
             state is UpdateUiState.Checking ||
                 state is UpdateUiState.Available ||
-                state is UpdateUiState.Downloading ||
-                state is UpdateUiState.Ready ||
                 state is UpdateUiState.Error
             ),
         title = "GitHub 版本更新",
-        dismissOnClickOutside = state !is UpdateUiState.Downloading && state !is UpdateUiState.Checking,
-        dismissOnBackPress = state !is UpdateUiState.Downloading && state !is UpdateUiState.Checking,
+        dismissOnClickOutside = state !is UpdateUiState.Checking,
+        dismissOnBackPress = state !is UpdateUiState.Checking,
         onDismissRequest = {
-            if (state !is UpdateUiState.Downloading && state !is UpdateUiState.Checking) {
+            if (state !is UpdateUiState.Checking) {
                 showUpdateDialog = false
             }
         },
@@ -428,94 +405,8 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                         modifier = Modifier.weight(1f),
                     )
                     LiquidGlassButton(
-                        text = "下载并校验",
-                        onClick = { startDownload(s.info) },
-                        style = LiquidButtonStyle.PRIMARY,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            is UpdateUiState.Downloading -> {
-                Text(
-                    text = if (s.paused) "下载已暂停 · ${s.progress}%" else "正在下载并校验安装包 · ${s.progress}%",
-                    style = LiquidType.rowTitle,
-                    color = palette.textPrimary,
-                )
-                val fraction = s.progress.coerceIn(0, 100) / 100f
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(palette.accentSoft),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .height(8.dp)
-                            .clip(CircleShape)
-                            .background(palette.accent),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LiquidGlassButton(
-                        text = if (s.paused) "继续" else "暂停",
-                        onClick = {
-                            val d = downloader
-                            if (s.paused) {
-                                d?.resume()
-                                state = UpdateUiState.Downloading(s.progress, false)
-                            } else {
-                                d?.pause()
-                                state = UpdateUiState.Downloading(s.progress, true)
-                            }
-                        },
-                        style = LiquidButtonStyle.SECONDARY,
-                        modifier = Modifier.weight(1f),
-                    )
-                    LiquidGlassButton(
-                        text = "取消",
-                        onClick = {
-                            downloader?.cancel()
-                            showUpdateDialog = false
-                        },
-                        style = LiquidButtonStyle.DESTRUCTIVE,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            is UpdateUiState.Ready -> {
-                Text(
-                    text = "安装包已通过 SHA-256 与同证书签名校验，点击下方按钮直接调起系统安装器。",
-                    style = LiquidType.rowBody,
-                    color = palette.textSecondary,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LiquidGlassButton(
-                        text = "稍后",
-                        onClick = { showUpdateDialog = false },
-                        style = LiquidButtonStyle.SECONDARY,
-                        modifier = Modifier.weight(1f),
-                    )
-                    LiquidGlassButton(
-                        text = "立即安装",
-                        onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                runCatching {
-                                    UpdateInstaller.install(context, s.file)
-                                }.onFailure { e ->
-                                    context.runOnUiThread {
-                                        state = UpdateUiState.Error(e.message ?: "无法打开安装器")
-                                    }
-                                }
-                            }
-                        },
+                        text = "前往 GitHub 下载",
+                        onClick = { openGitHubRepo(s.info.releaseUrl) },
                         style = LiquidButtonStyle.PRIMARY,
                         modifier = Modifier.weight(1f),
                     )
@@ -532,8 +423,8 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     LiquidGlassButton(
-                        text = "关闭",
-                        onClick = { showUpdateDialog = false },
+                        text = "前往 GitHub",
+                        onClick = { openGitHubRepo(null) },
                         style = LiquidButtonStyle.SECONDARY,
                         modifier = Modifier.weight(1f),
                     )
