@@ -67,10 +67,13 @@
    https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/mmrl/
    ```
 
-### 3. 安装方式二：独立 APK（LSPosed / Vector）
-1. 前往 [Releases](https://github.com/Escareal/Escareal-WeChat/releases/latest) 下载最新已签名 APK（`Escareal-WeChat-<version>-standard-debug.apk`）并安装。
-2. 打开 **LSPosed / Vector** → 启用 **Escareal WeChat** 模块 → 在作用域中勾选 **微信（`com.tencent.mm`）**。
-3. 强行停止并重新打开微信，在微信右上角 **`+` 菜单** 或 **设置** 中即可进入 **Escareal WeChat** 设置页。
+### 3. 安装方式二：独立 APK（LSPosed / Vector / Obtainium）
+1. 前往 [Releases](https://github.com/Escareal/Escareal-WeChat/releases/latest) 下载最新正式签名 APK（`Escareal-WeChat-<version>-standard-release.apk`）并安装。
+2. **Obtainium 用户**可直接添加仓库 URL `https://github.com/Escareal/Escareal-WeChat`（匹配资产 `standard-release.apk`）自动追踪正式签名更新。
+3. 打开 **LSPosed / Vector** → 启用 **Escareal WeChat** 模块 → 在作用域中勾选 **微信（`com.tencent.mm`）**。
+4. 强行停止并重新打开微信，在微信右上角 **`+` 菜单** 或 **设置** 中即可进入 **Escareal WeChat** 设置页。
+
+> 安全审计、SBOM 与完整安装/升级/回滚文档：[SECURITY_AUDIT_REPORT.md](docs/SECURITY_AUDIT_REPORT.md) · [SBOM.md](docs/SBOM.md) · [INSTALL_GUIDE.md](docs/INSTALL_GUIDE.md)
 
 ### 4. ColorOS 分身（User 999）与 Vector v2.2 配置说明
 由于 ColorOS 对 999 分身用户做了系统级隐藏，Vector v2.2 图形界面可能不会直接显示分身微信。如需同时启用主微信与分身，请在 Root 终端执行：
