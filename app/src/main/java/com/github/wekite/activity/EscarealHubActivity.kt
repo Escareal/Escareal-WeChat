@@ -35,6 +35,7 @@ class EscarealHubActivity : ComponentActivity() {
         val darkOverride = if (hasDarkOverride) intent.getBooleanExtra(EXTRA_PREVIEW_DARK, false) else null
         val initialTab = if (allowPreviewExtras) (intent?.getIntExtra(EXTRA_PREVIEW_TAB, 0) ?: 0) else 0
         val skipWelcome = if (allowPreviewExtras) (intent?.getBooleanExtra(EXTRA_PREVIEW_SKIP_WELCOME, false) ?: false) else false
+        val previewInWeChat = allowPreviewExtras && (intent?.getBooleanExtra("escareal.preview.IN_WECHAT", false) == true)
 
         setContent {
             CompositionLocalProvider(LocalComponentActivity provides this) {
@@ -47,7 +48,7 @@ class EscarealHubActivity : ComponentActivity() {
                 }
                 ModuleTheme(darkTheme = dark) {
                     EscarealLiquidApp(
-                        shellMode = AppShellMode.EXTERNAL_HUB,
+                        shellMode = if (previewInWeChat) AppShellMode.IN_WECHAT else AppShellMode.EXTERNAL_HUB,
                         onFinish = { finish() },
                         darkOverride = darkOverride,
                         initialTab = initialTab,

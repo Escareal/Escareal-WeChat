@@ -70,6 +70,11 @@
             android:exported="false"
             android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
 
+        <activity
+            android:name=".ui.ios26.Ios26ShowcaseActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updatefileprovider"

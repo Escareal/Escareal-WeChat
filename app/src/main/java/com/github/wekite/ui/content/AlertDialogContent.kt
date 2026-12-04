@@ -1,6 +1,5 @@
 package com.github.wekite.ui.content
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -23,15 +21,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.github.wekite.ui.content.animation.rememberRotatingRingAngle
 import com.github.wekite.ui.content.animation.rotatingBorderRing
 import com.github.wekite.ui.content.animation.staticBorderRing
+import com.github.wekite.ui.ios26.Ios26Colors
+import com.github.wekite.ui.ios26.Ios26Radii
+import com.github.wekite.ui.ios26.Ios26SquircleShape
+import com.github.wekite.ui.ios26.Ios26Typography
 import com.github.wekite.ui.utils.theme.ThemeSettings
 
 /**
- * Unified iOS 26 Liquid Glass modal container for all in-WeChat feature configuration dialogs
- * launched via [com.github.wekite.ui.utils.showComposeDialog].
+ * Unified Apple iOS 26 RegularMedium Liquid Glass Alert (`r=34dp` squircle) container
+ * for all in-WeChat feature configuration dialogs launched via `showComposeDialog`.
  */
 @Composable
 fun AlertDialogContent(
@@ -48,30 +49,28 @@ fun AlertDialogContent(
     val dark = ThemeSettings.themeMode.resolve()
     val ringAngle = if (rotatingBorder) rememberRotatingRingAngle() else null
     val ringModifier = when {
-        ringAngle != null -> Modifier.rotatingBorderRing(angle = ringAngle, cornerRadius = 30.dp)
-        borderColor != null -> Modifier.staticBorderRing(borderColor = borderColor, cornerRadius = 30.dp)
+        ringAngle != null -> Modifier.rotatingBorderRing(angle = ringAngle, cornerRadius = Ios26Radii.alert)
+        borderColor != null -> Modifier.staticBorderRing(borderColor = borderColor, cornerRadius = Ios26Radii.alert)
         else -> Modifier
     }
-    val modalGradient = if (dark) {
-        Brush.verticalGradient(listOf(Color(0xEE182438), Color(0xE80E1625)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xF6FAFDFE), Color(0xEEEDF4FD)))
-    }
-    val rimBrush = if (dark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color(0xFF40A9FF).copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)))
-    } else {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFF007AFF).copy(alpha = 0.16f), Color(0xFF0B1F3A).copy(alpha = 0.12f)))
-    }
-    val primaryInk = if (dark) Color(0xFFF5F8FF) else Color(0xFF0A1220)
-    val secondaryInk = if (dark) Color(0xFFB5C4DA) else Color(0xFF36455C)
+    val modalFill = if (dark) Color(0xEC1C1C20) else Color(0xF5F7F7FA)
+    val diagonalSheen = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = if (dark) 0.08f else 0.36f),
+            Color.Transparent,
+            Color.White.copy(alpha = if (dark) 0.02f else 0.08f),
+        ),
+    )
+    val primaryInk = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val secondaryInk = if (dark) Color(0x99EBEBF5) else Color(0x993C3C43)
+    val accent = if (dark) Ios26Colors.blueDark else Ios26Colors.blue
 
     Surface(
-        shape = RoundedCornerShape(30.dp),
+        shape = Ios26SquircleShape(Ios26Radii.alert),
         tonalElevation = 0.dp,
-        shadowElevation = 22.dp,
-        color = Color.Transparent,
+        shadowElevation = 20.dp,
+        color = modalFill,
         contentColor = primaryInk,
-        border = if (ringAngle == null && borderColor == null) BorderStroke(1.1.dp, rimBrush) else null,
         modifier = modifier
             .fillMaxWidth()
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.wrapContentHeight())
@@ -79,20 +78,18 @@ fun AlertDialogContent(
     ) {
         DefaultColumn(
             modifier = Modifier
-                .background(modalGradient)
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .background(diagonalSheen)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             if (icon != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    CompositionLocalProvider(LocalContentColor provides accent) {
                         icon()
                     }
                 }
             }
             title?.let {
-                val customStyle = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
+                val customStyle = Ios26Typography.title3Emphasized.copy(
                     textAlign = TextAlign.Center,
                     color = primaryInk,
                 )
@@ -107,10 +104,7 @@ fun AlertDialogContent(
             }
 
             text?.let {
-                val bodyStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                )
+                val bodyStyle = Ios26Typography.subheadline
                 Box(modifier = Modifier.weight(1f, fill = false)) {
                     CompositionLocalProvider(
                         LocalTextStyle provides bodyStyle,
@@ -123,7 +117,7 @@ fun AlertDialogContent(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {
                 val buttonTextStyle = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.SemiBold,

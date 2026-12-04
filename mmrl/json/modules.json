@@ -2,7 +2,7 @@
     "name":  "Escareal WeChat Official Repository",
     "metadata":  {
                      "version":  1,
-                     "timestamp":  1796364822
+                     "timestamp":  1796378677
                  },
     "modules":  [
                     {
@@ -14,7 +14,7 @@
                         "description":  "开源微信增强模块 — iOS 26 液态玻璃原生 UI · 本地配置 · 适配 Magisk / KernelSU / KernelSU Next / APatch / SukiSU (Zygisk) 与多用户分身独立管理。",
                         "track":  {
                                       "type":  "online_zip",
-                                      "added":  1796364822,
+                                      "added":  1796378677,
                                       "license":  "GPL-3.0",
                                       "homepage":  "https://github.com/Escareal/Escareal-WeChat",
                                       "source":  "https://github.com/Escareal/Escareal-WeChat",
@@ -25,12 +25,12 @@
                                   },
                         "versions":  [
                                          {
-                                             "timestamp":  1796364822,
+                                             "timestamp":  1796378677,
                                              "version":  "v1.1.0",
                                              "versionCode":  8,
                                              "zipUrl":  "https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.0/Escareal-WeChat-1.1.0-zygisk.zip",
                                              "changelog":  "https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/CHANGELOG.md",
-                                             "size":  90459174
+                                             "size":  90223298
                                          }
                                      ]
                     }

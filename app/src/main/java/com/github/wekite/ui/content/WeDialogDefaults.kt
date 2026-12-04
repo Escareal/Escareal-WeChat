@@ -10,32 +10,33 @@ import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.github.wekite.ui.ios26.Ios26Colors
 import com.github.wekite.ui.utils.theme.ThemeSettings
 
 /**
- * Unified iOS 26 Liquid Glass control palette for feature configuration dialogs
- * launched inside WeChat via [com.github.wekite.ui.utils.showComposeDialog].
+ * Unified Apple iOS 26 control palette for feature configuration dialogs
+ * launched inside WeChat via `showComposeDialog`.
  */
 @Composable
 fun dialogSwitchColors(): SwitchColors {
     val dark = ThemeSettings.themeMode.resolve()
     return SwitchDefaults.colors(
         checkedThumbColor = Color.White,
-        checkedTrackColor = if (dark) Color(0xFF30D158) else Color(0xFF34C759),
+        checkedTrackColor = if (dark) Ios26Colors.greenDark else Ios26Colors.green,
         uncheckedThumbColor = Color.White,
-        uncheckedTrackColor = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0B1F3A).copy(alpha = 0.14f),
-        uncheckedBorderColor = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f),
+        uncheckedTrackColor = if (dark) Color(0x3D767680) else Color(0x1F767680),
+        uncheckedBorderColor = Color.Transparent,
     )
 }
 
 @Composable
 fun dialogSliderColors(): SliderColors {
     val dark = ThemeSettings.themeMode.resolve()
-    val accent = if (dark) Color(0xFF40A9FF) else Color(0xFF007AFF)
+    val accent = if (dark) Ios26Colors.blueDark else Ios26Colors.blue
     return SliderDefaults.colors(
         thumbColor = Color.White,
         activeTrackColor = accent,
-        inactiveTrackColor = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF0B1F3A).copy(alpha = 0.12f),
+        inactiveTrackColor = if (dark) Color(0x3D767680) else Color(0x1F767680),
     )
 }
 
@@ -44,8 +45,8 @@ fun dialogListItemColors(): ListItemColors {
     val dark = ThemeSettings.themeMode.resolve()
     return ListItemDefaults.colors(
         containerColor = Color.Transparent,
-        headlineColor = if (dark) Color(0xFFF5F8FF) else Color(0xFF0A1220),
-        supportingColor = if (dark) Color(0xFFB5C4DA) else Color(0xFF36455C),
+        headlineColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000),
+        supportingColor = if (dark) Color(0x99EBEBF5) else Color(0x993C3C43),
     )
 }
 
@@ -53,15 +54,15 @@ fun dialogListItemColors(): ListItemColors {
 fun dialogRadioButtonColors(): RadioButtonColors {
     val dark = ThemeSettings.themeMode.resolve()
     return RadioButtonDefaults.colors(
-        selectedColor = if (dark) Color(0xFF40A9FF) else Color(0xFF007AFF),
-        unselectedColor = if (dark) Color(0xFF8C9EB8) else Color(0xFF52627A),
+        selectedColor = if (dark) Ios26Colors.blueDark else Ios26Colors.blue,
+        unselectedColor = if (dark) Color(0x4DEBEBF5) else Color(0x4D3C3C43),
     )
 }
 
 @Composable
 fun dialogChipColors(): Pair<Color, Color> {
     val dark = ThemeSettings.themeMode.resolve()
-    val container = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF0B1F3A).copy(alpha = 0.08f)
-    val content = if (dark) Color(0xFFF5F8FF) else Color(0xFF0A1220)
+    val container = if (dark) Color(0x3D767680) else Color(0x1F767680)
+    val content = if (dark) Color(0xFFFFFFFF) else Color(0xFF000000)
     return container to content
 }

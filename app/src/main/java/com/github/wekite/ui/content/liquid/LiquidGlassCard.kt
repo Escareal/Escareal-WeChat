@@ -6,15 +6,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +20,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,18 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -58,13 +44,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.github.wekite.activity.settings.SettingsUiLogic
+import com.github.wekite.ui.ios26.Ios26GlassVariant
+import com.github.wekite.ui.ios26.Ios26Radii
+import com.github.wekite.ui.ios26.Ios26Scene
+import com.github.wekite.ui.ios26.Ios26SquircleShape
+import com.github.wekite.ui.ios26.LocalIos26Backdrop
+import com.github.wekite.ui.ios26.LocalIos26Palette
+import com.github.wekite.ui.ios26.ios26LiquidGlass
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.WeLogger
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val LocalSettingsGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -97,8 +88,6 @@ private fun rememberPowerSaveMode(): Boolean {
             }
         }
         val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        // Use platform registerReceiver directly: on API 28-32 inside the WeChat host process,
-        // AndroidX RECEIVER_NOT_EXPORTED may require a host-declared dynamic receiver permission.
         val registered = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -136,19 +125,41 @@ private fun rememberReducedMotion(): Boolean {
 
     var reduced by remember(context) { mutableStateOf(SettingsUiLogic.shouldReduceMotion(readScale())) }
     DisposableEffect(context, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
+        val resolver = context.contentResolver
+        val contentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = SettingsUiLogic.shouldReduceMotion(readScale())
+            }
+        }
+        val registered = runCatching {
+            resolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                contentObserver,
+            )
+            true
+        }.getOrDefault(false)
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 reduced = SettingsUiLogic.shouldReduceMotion(readScale())
             }
         }
-        lifecycle?.addObserver(observer)
+        lifecycle?.addObserver(lifecycleObserver)
         reduced = SettingsUiLogic.shouldReduceMotion(readScale())
-        onDispose { lifecycle?.removeObserver(observer) }
+        onDispose {
+            lifecycle?.removeObserver(lifecycleObserver)
+            if (registered) runCatching { resolver.unregisterContentObserver(contentObserver) }
+        }
     }
     return reduced
 }
 
-/** Captures only the native settings artwork. No app content or screenshots are sampled. */
+/**
+ * Root Apple iOS 26 grouped canvas scene (`#F2F2F7` Light / `#000000` Dark).
+ * Bridges both the new `com.github.wekite.ui.ios26.*` locals and legacy `LocalLiquidPalette`
+ * locals so every screen renders on the exact unified iOS 26 two-plane architecture.
+ */
 @Composable
 internal fun LiquidSettingsScene(
     darkOverride: Boolean? = null,
@@ -160,21 +171,18 @@ internal fun LiquidSettingsScene(
     val reducedMotion = rememberReducedMotion()
     val useBlurBackdrop = SettingsUiLogic.shouldEnableBlurBackdrop(Build.VERSION.SDK_INT, isPowerSave)
     val useLensRefraction = SettingsUiLogic.shouldEnableLensRefraction(Build.VERSION.SDK_INT, isPowerSave)
-    val backdrop = if (useBlurBackdrop) rememberLayerBackdrop() else null
     val accentSeed = if (ThemeSettings.customColor) scheme.primary else null
     val palette = rememberLiquidPalette(dark = dark, accentOverride = accentSeed)
 
-    val base = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
-
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .then(backdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
-                .background(base),
-        )
+    Ios26Scene(
+        dark = dark,
+        accentOverride = accentSeed,
+        reducedMotion = reducedMotion,
+        enableBackdrop = useBlurBackdrop,
+    ) {
+        val sceneBackdrop = LocalIos26Backdrop.current
         CompositionLocalProvider(
-            LocalSettingsGlassBackdrop provides backdrop,
+            LocalSettingsGlassBackdrop provides sceneBackdrop,
             LocalSettingsLensEnabled provides useLensRefraction,
             LocalReducedMotion provides reducedMotion,
             LocalLiquidPalette provides palette,
@@ -222,16 +230,6 @@ internal fun Modifier.settingsGlassSurfaceLegacy(
                     },
                     onDrawSurface = {
                         drawRect(tint.copy(alpha = if (dark) 0.56f else 0.42f))
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (dark) 0.06f else 0.18f),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.38f,
-                            ),
-                        )
                     },
                 )
             } else {
@@ -248,6 +246,13 @@ internal fun Modifier.settingsGlassSurfaceLegacy(
         .then(if (showBorder) Modifier.border(1.dp, edge, shape) else Modifier)
 }
 
+/**
+ * Strictly enforces Apple iOS 26 two-plane discipline:
+ * - [GlassTier.SHEET]: Plane 0 solid Apple InsetGrouped card (`#FFFFFF` Light / `#1C1C1E` Dark),
+ *   `26dp` continuous squircle, ZERO glass blur and ZERO perimeter border.
+ * - [GlassTier.FLOATING_BAR], [GlassTier.LENS_PILL], [GlassTier.DROPLET]: Plane 1 true AGSL
+ *   Apple iOS 26 Liquid Glass (`RegularSmall` or `Clear`).
+ */
 @Composable
 internal fun Modifier.settingsGlassSurface(
     shape: RoundedCornerShape = CardShape,
@@ -257,141 +262,72 @@ internal fun Modifier.settingsGlassSurface(
     tier: GlassTier = GlassTier.SHEET,
     interactionState: LiquidGlassInteractionState? = null,
 ): Modifier {
-    val dark = LocalLiquidPalette.current.isDark
-    val lensEnabled = LocalSettingsLensEnabled.current && useLens
-    if (backdrop != null && useLens) {
-        return ios26LiquidGlass(
-            backdrop = backdrop,
-            dark = dark,
-            tier = tier,
-            shape = shape,
-            interactionState = interactionState,
-            powerSaveMode = !lensEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-        )
+    val iosPalette = LocalIos26Palette.current
+    if (tier == GlassTier.SHEET) {
+        return clip(Ios26SquircleShape(Ios26Radii.card))
+            .background(iosPalette.bgGroupedSecondary)
     }
-    return settingsGlassSurfaceLegacy(
-        shape = shape,
-        useLens = false,
-        backdrop = backdrop,
-        showBorder = showBorder,
+    val variant = when (tier) {
+        GlassTier.DROPLET -> Ios26GlassVariant.CLEAR
+        else -> Ios26GlassVariant.REGULAR_SMALL
+    }
+    val lensEnabled = LocalSettingsLensEnabled.current && useLens
+    return ios26LiquidGlass(
+        backdrop = if (useLens) backdrop else null,
+        variant = variant,
+        cornerRadius = Ios26Radii.pill,
+        palette = iosPalette,
+        powerSaveMode = !lensEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
     )
 }
 
 /**
- * Lightweight glass surface for virtualized rows in a grouped LazyColumn card.
- * Draws only the outer perimeter edge for single-row groups and avoids double-thick
- * horizontal borders between adjacent rows.
+ * Plane 0 solid Apple iOS 26 InsetGrouped surface for virtualized rows in a LazyColumn.
+ * Crisp `#FFFFFF` (Light) / `#1C1C1E` (Dark) with `26dp` rounded outer corners and zero borders.
  */
 @Composable
 internal fun Modifier.groupedGlassSurface(index: Int, count: Int): Modifier {
-    val dark = LocalLiquidPalette.current.isDark
-    val backdrop = LocalSettingsGlassBackdrop.current
+    val iosPalette = LocalIos26Palette.current
+    if (count <= 1) {
+        return clip(Ios26SquircleShape(Ios26Radii.card))
+            .background(iosPalette.bgGroupedSecondary)
+    }
     val isFirst = index == 0
     val isLast = index == count - 1
-    val top = if (isFirst) 26.dp else 0.dp
-    val bottom = if (isLast) 26.dp else 0.dp
-    val shape = RoundedCornerShape(top, top, bottom, bottom)
-
-    if (count == 1) {
-        return settingsGlassSurface(shape = shape, useLens = true, showBorder = true, tier = GlassTier.SHEET)
-    }
-
-    // For multi-row virtualized groups (e.g. search results), use crystal-clear backdrop blur + tint WITHOUT
-    // per-row top/bottom AGSL bevel pillows, and draw ONE unbroken crystal perimeter across the whole group!
-    val sideStroke = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
-    val topHighlight = if (dark) Color.White.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.06f)
-    val baseTint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.28f) else Color(0xFFF5F5F7).copy(alpha = 0.42f)
-
-    return clip(shape)
-        .then(
-            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { shape },
-                    effects = {
-                        vibrancy()
-                        blur(20.dp.toPx(), 20.dp.toPx())
-                    },
-                    onDrawSurface = { drawRect(baseTint) },
-                )
-            } else {
-                Modifier.background(if (dark) Color(0xCC111C2D) else Color(0xE0F8FBFF))
-            },
-        )
-        .drawWithCache {
-            val strokePx = 1.dp.toPx()
-            val half = strokePx / 2f
-            val cornerPx = 26.dp.toPx().coerceAtMost((size.minDimension - strokePx).coerceAtLeast(0f) / 2f)
-            val borderStroke = Stroke(width = strokePx)
-            val cachedPath = when {
-                isFirst -> Path().apply {
-                    moveTo(half, size.height)
-                    lineTo(half, half + cornerPx)
-                    arcTo(
-                        rect = Rect(half, half, half + cornerPx * 2f, half + cornerPx * 2f),
-                        startAngleDegrees = 180f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false,
-                    )
-                    lineTo(size.width - half - cornerPx, half)
-                    arcTo(
-                        rect = Rect(size.width - half - cornerPx * 2f, half, size.width - half, half + cornerPx * 2f),
-                        startAngleDegrees = 270f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false,
-                    )
-                    lineTo(size.width - half, size.height)
-                }
-                isLast -> Path().apply {
-                    moveTo(half, 0f)
-                    lineTo(half, size.height - half - cornerPx)
-                    arcTo(
-                        rect = Rect(half, size.height - half - cornerPx * 2f, half + cornerPx * 2f, size.height - half),
-                        startAngleDegrees = 180f,
-                        sweepAngleDegrees = -90f,
-                        forceMoveTo = false,
-                    )
-                    lineTo(size.width - half - cornerPx, size.height - half)
-                    arcTo(
-                        rect = Rect(size.width - half - cornerPx * 2f, size.height - half - cornerPx * 2f, size.width - half, size.height - half),
-                        startAngleDegrees = 90f,
-                        sweepAngleDegrees = -90f,
-                        forceMoveTo = false,
-                    )
-                    lineTo(size.width - half, 0f)
-                }
-                else -> null
-            }
-            onDrawBehind {
-                if (cachedPath != null) {
-                    drawPath(cachedPath, color = if (isFirst) topHighlight else sideStroke, style = borderStroke)
-                } else {
-                    drawLine(sideStroke, Offset(half, 0f), Offset(half, size.height), strokePx)
-                    drawLine(sideStroke, Offset(size.width - half, 0f), Offset(size.width - half, size.height), strokePx)
-                }
-            }
-        }
+    val top = if (isFirst) Ios26Radii.card else 0.dp
+    val bottom = if (isLast) Ios26Radii.card else 0.dp
+    val sliceShape = RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomEnd = bottom,
+        bottomStart = bottom,
+    )
+    return clip(sliceShape).background(iosPalette.bgGroupedSecondary)
 }
 
-/** Subtle translucent divider matching the Liquid Glass card aesthetic. */
+/** Authentic Apple iOS 26 0.5dp non-opaque hairline separator. */
 @Composable
 internal fun GlassDivider(
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 18.dp,
+    horizontalPadding: Dp = 16.dp,
     startPadding: Dp = horizontalPadding,
-    endPadding: Dp = horizontalPadding,
+    endPadding: Dp = 0.dp,
 ) {
-    val palette = LocalLiquidPalette.current
+    val iosPalette = LocalIos26Palette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = startPadding, end = endPadding)
             .height(0.5.dp)
-            .background(palette.divider),
+            .background(iosPalette.separatorNonOpaque),
     )
 }
 
-/** Rounded native iOS 26 Liquid Glass V2 material used by every settings category and panel. */
+/**
+ * Plane 0 Apple iOS 26 InsetGrouped Content Card (`#FFFFFF` Light / `#1C1C1E` Dark, `26dp` squircle).
+ * Content containers are crisp solid grouped surfaces — Liquid Glass is reserved exclusively for
+ * floating navigation, toolbars, tab bars, alerts, sheets, and pressed lenses.
+ */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -399,25 +335,29 @@ fun LiquidGlassCard(
     tier: GlassTier = GlassTier.SHEET,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val reducedMotion = LocalReducedMotion.current
+    val iosPalette = LocalIos26Palette.current
     val interactive = SettingsUiLogic.shouldEnablePressFeedback(onClick != null)
     val interaction = remember { MutableInteractionSource() }
-    val glassInteraction = rememberLiquidGlassInteractionState()
+    val pressed by interaction.collectIsPressedAsState()
 
-    val actionModifier = if (interactive && onClick != null) {
+    val surfaceModifier = if (tier == GlassTier.SHEET) {
         Modifier
-            .liquidTouchDeform(
-                interactionState = glassInteraction,
-                reducedMotion = reducedMotion,
-                maxTiltDegrees = 3.2f,
-                maxStretch = 0.036f,
+            .clip(Ios26SquircleShape(Ios26Radii.card))
+            .background(iosPalette.bgGroupedSecondary)
+            .then(
+                if (interactive && pressed) Modifier.background(iosPalette.fillTertiary) else Modifier,
             )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
+    } else {
+        Modifier.settingsGlassSurface(tier = tier)
+    }
+
+    val clickModifier = if (interactive && onClick != null) {
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
     } else {
         Modifier
     }
@@ -425,11 +365,8 @@ fun LiquidGlassCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(actionModifier)
-            .settingsGlassSurface(
-                tier = tier,
-                interactionState = if (interactive) glassInteraction else null,
-            ),
+            .then(surfaceModifier)
+            .then(clickModifier),
         content = content,
     )
 }

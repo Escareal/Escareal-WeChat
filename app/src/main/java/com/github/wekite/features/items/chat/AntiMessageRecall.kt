@@ -284,22 +284,22 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
         val context = target.context
         val dm = context.resources.displayMetrics
         val dark = context.isDarkMode
-        val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 0.9f, dm).toInt().coerceAtLeast(1)
+        val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 0.75f, dm).toInt().coerceAtLeast(1)
         val padH = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 14f, dm).toInt()
         val padV = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6f, dm).toInt()
         val radiusPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 999f, dm)
 
         val glassBody = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
+            GradientDrawable.Orientation.TL_BR,
             if (dark) {
                 intArrayOf(
-                    AndroidColor.argb(115, 36, 36, 40),
-                    AndroidColor.argb(92, 22, 22, 26),
+                    AndroidColor.argb(148, 34, 34, 38),
+                    AndroidColor.argb(118, 22, 22, 26),
                 )
             } else {
                 intArrayOf(
-                    AndroidColor.argb(150, 255, 255, 255),
-                    AndroidColor.argb(122, 244, 246, 250),
+                    AndroidColor.argb(182, 250, 250, 252),
+                    AndroidColor.argb(150, 242, 244, 248),
                 )
             },
         ).apply {
@@ -307,30 +307,31 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
             cornerRadius = radiusPx
             setStroke(
                 strokePx,
-                if (dark) AndroidColor.argb(72, 255, 255, 255) else AndroidColor.argb(215, 255, 255, 255),
+                if (dark) AndroidColor.argb(46, 255, 255, 255) else AndroidColor.argb(128, 255, 255, 255),
             )
         }
         val topSheen = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
+            GradientDrawable.Orientation.TL_BR,
             intArrayOf(
-                if (dark) AndroidColor.argb(38, 255, 255, 255) else AndroidColor.argb(96, 255, 255, 255),
+                if (dark) AndroidColor.argb(30, 255, 255, 255) else AndroidColor.argb(72, 255, 255, 255),
                 AndroidColor.TRANSPARENT,
+                if (dark) AndroidColor.argb(10, 255, 255, 255) else AndroidColor.argb(20, 255, 255, 255),
             ),
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
         }
         val layered = android.graphics.drawable.LayerDrawable(arrayOf(glassBody, topSheen)).apply {
-            setLayerInset(1, strokePx, strokePx, strokePx, padV)
+            setLayerInset(1, strokePx, strokePx, strokePx, strokePx)
         }
 
         target.background = layered
         target.setPadding(padH, padV, padH, padV)
         if (target is TextView) {
             target.gravity = Gravity.CENTER
-            target.setTextColor(if (dark) AndroidColor.rgb(242, 245, 250) else AndroidColor.rgb(28, 28, 30))
+            target.setTextColor(if (dark) AndroidColor.rgb(245, 245, 247) else AndroidColor.rgb(0, 0, 0))
         }
-        target.elevation = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, dm)
+        target.elevation = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 4f, dm)
     }
 
     override fun onCreateView(param: HookParam, view: View) {

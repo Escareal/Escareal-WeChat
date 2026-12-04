@@ -25,20 +25,23 @@ import kotlin.math.roundToInt
  */
 internal object FloatingChatCardVisuals {
 
-    // Ultra-translucent neutral Apple iOS 26 glass (never opaque grey/navy!)
-    private const val LIGHT_TOP_COLOR = 0x9EFFFFFF.toInt()
-    private const val LIGHT_BOTTOM_COLOR = 0x7CF4F6FA
-    private const val LIGHT_STROKE_COLOR = 0xDDFFFFFF.toInt()
-    private const val LIGHT_SHEEN_TOP = 0x62FFFFFF
-    private const val LIGHT_SHADOW_TINT = 0x26000000
+    // Authentic Apple iOS 26 RegularSmall neutral glass tone (315 deg top-left specular sheen,
+    // delicate optical rim without harsh white plastic outline, soft ambient drop shadow).
+    private const val LIGHT_TOP_COLOR = 0xBAFAFAFC.toInt()
+    private const val LIGHT_BOTTOM_COLOR = 0x98F2F4F8.toInt()
+    private const val LIGHT_STROKE_COLOR = 0x80FFFFFF.toInt()
+    private const val LIGHT_SHEEN_TOP = 0x48FFFFFF
+    private const val LIGHT_SHEEN_BOTTOM = 0x10FFFFFF
+    private const val LIGHT_SHADOW_TINT = 0x1F000000
 
-    private const val DARK_TOP_COLOR = 0x821E1E22.toInt()
-    private const val DARK_BOTTOM_COLOR = 0x6A121215
-    private const val DARK_STROKE_COLOR = 0x42FFFFFF
-    private const val DARK_SHEEN_TOP = 0x22FFFFFF
-    private const val DARK_SHADOW_TINT = 0x99000000.toInt()
+    private const val DARK_TOP_COLOR = 0x94222226.toInt()
+    private const val DARK_BOTTOM_COLOR = 0x7A16161A
+    private const val DARK_STROKE_COLOR = 0x2EFFFFFF
+    private const val DARK_SHEEN_TOP = 0x1FFFFFFF
+    private const val DARK_SHEEN_BOTTOM = 0x06FFFFFF
+    private const val DARK_SHADOW_TINT = 0x7A000000.toInt()
 
-    private const val STROKE_WIDTH_DP = 0.9f
+    private const val STROKE_WIDTH_DP = 0.75f
 
     private data class AppliedStyle(
         val dark: Boolean,
@@ -85,15 +88,19 @@ internal object FloatingChatCardVisuals {
         }
 
         val upperSheen = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(if (dark) DARK_SHEEN_TOP else LIGHT_SHEEN_TOP, Color.TRANSPARENT),
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                if (dark) DARK_SHEEN_TOP else LIGHT_SHEEN_TOP,
+                Color.TRANSPARENT,
+                if (dark) DARK_SHEEN_BOTTOM else LIGHT_SHEEN_BOTTOM,
+            ),
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
         }
 
         val layered = LayerDrawable(arrayOf(body, upperSheen)).apply {
-            setLayerInset(1, strokeWidthPx, strokeWidthPx, strokeWidthPx, (radiusPx * 0.55f).roundToInt())
+            setLayerInset(1, strokeWidthPx, strokeWidthPx, strokeWidthPx, strokeWidthPx)
         }
 
         view.background = layered

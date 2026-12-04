@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -27,10 +27,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,8 +49,9 @@ import com.github.wekite.ui.content.liquid.LiquidButtonStyle
 import com.github.wekite.ui.content.liquid.LiquidGlassBadge
 import com.github.wekite.ui.content.liquid.LiquidGlassButton
 import com.github.wekite.ui.content.liquid.LiquidGlassModal
-import com.github.wekite.ui.content.liquid.LiquidType
-import com.github.wekite.ui.content.liquid.LocalLiquidPalette
+import com.github.wekite.ui.ios26.Ios26Typography
+import com.github.wekite.ui.ios26.LocalIos26Palette
+import kotlinx.coroutines.delay
 
 private data class AnnouncementItem(
     val index: String,
@@ -77,15 +78,16 @@ private val ANNOUNCEMENT_ITEMS = listOf(
     AnnouncementItem(
         index = "04",
         title = "功能说明与分身支持",
-        body = "点击功能旁「?」可查看重点说明；支持主微信与多用户/分身独立管理，新加分身作用域后需重启设备生效。",
+        body = "点击功能旁信息图标可查看重点说明；支持主微信与多用户/分身独立管理，新加分身作用域后需重启设备生效。",
     ),
 )
 
 private const val WELCOME_READ_COUNTDOWN_SECONDS = 10
 
 /**
- * First-entry open-source authorization & announcement modal built on LiquidGlassModal.
- * Enforces a 10-second reading countdown and exits the screen if declined.
+ * First-entry open-source authorization & announcement alert styled as Apple iOS 26
+ * RegularMedium Liquid Glass (`r=34dp`). Enforces a 10-second reading countdown and
+ * immediately exits the activity if declined.
  */
 @Composable
 internal fun ProjectWelcomeDialog(
@@ -98,7 +100,7 @@ internal fun ProjectWelcomeDialog(
     if (!SettingsUiLogic.shouldShowWelcomeDialog(acknowledged, dismissedForSession = false)) return
 
     val context = LocalContext.current
-    val palette = LocalLiquidPalette.current
+    val iosPalette = LocalIos26Palette.current
     val stackButtons = SettingsUiLogic.shouldStackDialogButtons(LocalDensity.current.fontScale)
     var copiedGroup by remember { mutableStateOf(false) }
     var agreed by rememberSaveable { mutableStateOf(false) }
@@ -113,17 +115,130 @@ internal fun ProjectWelcomeDialog(
 
     val canAuthorize = remainingSeconds == 0 && agreed
 
+    val onAuthorize: () -> Unit = {
+        when {
+            remainingSeconds > 0 -> {
+                Toast.makeText(context, "请先阅读公告，剩余 ${remainingSeconds} 秒", Toast.LENGTH_SHORT).show()
+            }
+            !agreed -> {
+                Toast.makeText(context, "请先勾选同意以上开源协议与免责声明", Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
+                acknowledged = true
+            }
+        }
+    }
+
+    val handleDecline: () -> Unit = {
+        Toast.makeText(context, "未同意使用协议，已退出设置", Toast.LENGTH_SHORT).show()
+        onDecline()
+    }
+
+    val agreeLabel = if (remainingSeconds > 0) {
+        if (stackButtons) "同意并授权使用 (${remainingSeconds}s)" else "同意 (${remainingSeconds}s)"
+    } else {
+        if (stackButtons) "同意并授权使用" else "同意并继续"
+    }
+
     LiquidGlassModal(
         show = true,
         title = "Escareal WeChat",
         subtitle = if (remainingSeconds > 0) {
             "请先完整阅读开源公告（剩余 ${remainingSeconds}s）并确认授权"
         } else {
-            "请确认勾选授权协议后再继续使用"
+            "请勾选同意协议后继续使用"
         },
         dismissOnClickOutside = false,
         dismissOnBackPress = false,
         onDismissRequest = {},
+        footer = {
+            // Pinned non-scrolling footer: agreement toggle + primary/decline buttons ALWAYS visible!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (agreed) {
+                            iosPalette.accent.copy(alpha = if (iosPalette.dark) 0.20f else 0.11f)
+                        } else {
+                            iosPalette.fillQuaternary
+                        },
+                    )
+                    .toggleable(
+                        value = agreed,
+                        role = Role.Checkbox,
+                        onValueChange = { agreed = it },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(21.dp)
+                        .clearAndSetSemantics {}
+                        .clip(CircleShape)
+                        .background(if (agreed) iosPalette.accent else iosPalette.fillSecondary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (agreed) {
+                        Icon(
+                            imageVector = MaterialSymbols.Outlined.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = Color.White,
+                        )
+                    }
+                }
+                Text(
+                    text = "我已阅读并同意以上开源协议、隐私说明与免责声明",
+                    style = Ios26Typography.footnote,
+                    color = iosPalette.labelPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (stackButtons) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LiquidGlassButton(
+                        text = agreeLabel,
+                        onClick = onAuthorize,
+                        enabled = canAuthorize,
+                        style = LiquidButtonStyle.PRIMARY,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LiquidGlassButton(
+                        text = "暂不同意并退出",
+                        onClick = handleDecline,
+                        style = LiquidButtonStyle.SECONDARY,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassButton(
+                        text = "暂不同意",
+                        onClick = handleDecline,
+                        style = LiquidButtonStyle.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassButton(
+                        text = agreeLabel,
+                        onClick = onAuthorize,
+                        enabled = canAuthorize,
+                        style = LiquidButtonStyle.PRIMARY,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -136,68 +251,64 @@ internal fun ProjectWelcomeDialog(
             ) {
                 LiquidGlassBadge(
                     text = "使用授权 · 公告",
-                    accent = palette.accent,
-                    dark = palette.isDark,
+                    accent = iosPalette.accent,
+                    dark = iosPalette.dark,
                     showDot = true,
                 )
                 LiquidGlassBadge(
                     text = "v${BuildConfig.VERSION_NAME}",
-                    accent = palette.textSecondary,
-                    dark = palette.isDark,
+                    accent = iosPalette.labelSecondary,
+                    dark = iosPalette.dark,
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.accentSoft)
-                    .border(0.9.dp, palette.recessedBorder, RoundedCornerShape(12.dp)),
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Brush.linearGradient(listOf(iosPalette.blue, iosPalette.cyan))),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.escareal_glass_mark),
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(21.dp),
                 )
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ANNOUNCEMENT_ITEMS.forEach { item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(palette.recessedWell)
-                        .border(0.7.dp, palette.recessedBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .background(iosPalette.fillQuaternary)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Text(
                         text = item.index,
-                        style = LiquidType.caption,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.accent,
-                        modifier = Modifier.padding(top = 2.dp),
+                        style = Ios26Typography.footnote.copy(fontWeight = FontWeight.Bold),
+                        color = iosPalette.accent,
+                        modifier = Modifier.padding(top = 1.dp),
                     )
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         Text(
                             text = item.title,
-                            style = LiquidType.rowTitle,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary,
+                            color = iosPalette.labelPrimary,
                         )
                         Text(
                             text = item.body,
-                            style = LiquidType.rowBody,
                             fontSize = 12.sp,
-                            lineHeight = 17.5.sp,
-                            color = palette.textSecondary,
+                            lineHeight = 16.5.sp,
+                            color = iosPalette.labelSecondary,
                         )
                     }
                 }
@@ -208,8 +319,7 @@ internal fun ProjectWelcomeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(palette.accentSoft)
-                    .border(0.9.dp, palette.accent.copy(alpha = 0.36f), RoundedCornerShape(14.dp))
+                    .background(iosPalette.accent.copy(alpha = if (iosPalette.dark) 0.18f else 0.10f))
                     .clickable(role = Role.Button) {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         if (clipboard != null) {
@@ -230,143 +340,29 @@ internal fun ProjectWelcomeDialog(
                             ).show()
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = "官方交流 QQ 群",
-                        style = LiquidType.caption,
-                        color = palette.textPrimary,
+                        style = Ios26Typography.caption2,
+                        color = iosPalette.labelSecondary,
                     )
                     Text(
                         text = FeatureUiMetadata.OFFICIAL_QQ_GROUP,
-                        style = LiquidType.rowTitle.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                        color = palette.accent,
+                        style = Ios26Typography.subheadline.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = iosPalette.accent,
                     )
                 }
                 LiquidGlassBadge(
                     text = if (copiedGroup) "已复制" else "点击复制",
-                    accent = palette.accent,
-                    dark = palette.isDark,
-                )
-            }
-        }
-
-        // Consent checkbox
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (agreed) palette.accentSoft else palette.recessedWell)
-                .border(
-                    width = 1.dp,
-                    color = if (agreed) palette.accent.copy(alpha = 0.50f) else palette.recessedBorder,
-                    shape = RoundedCornerShape(14.dp),
-                )
-                .toggleable(
-                    value = agreed,
-                    role = Role.Checkbox,
-                    onValueChange = { agreed = it },
-                )
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clearAndSetSemantics {}
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (agreed) palette.accentSolid else Color.Transparent)
-                    .border(
-                        width = 1.5.dp,
-                        color = if (agreed) palette.accentSolid else palette.textTertiary,
-                        shape = RoundedCornerShape(6.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (agreed) {
-                    Icon(
-                        imageVector = MaterialSymbols.Outlined.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = palette.onAccent,
-                    )
-                }
-            }
-            Text(
-                text = "我已阅读并同意以上开源协议、隐私说明与免责声明",
-                style = LiquidType.caption,
-                color = palette.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        val onAuthorize: () -> Unit = {
-            when {
-                remainingSeconds > 0 -> {
-                    Toast.makeText(context, "请先阅读公告，剩余 ${remainingSeconds} 秒", Toast.LENGTH_SHORT).show()
-                }
-                !agreed -> {
-                    Toast.makeText(context, "请先勾选同意以上开源协议与免责声明", Toast.LENGTH_SHORT).show()
-                }
-                else -> {
-                    WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
-                    acknowledged = true
-                }
-            }
-        }
-
-        val handleDecline: () -> Unit = {
-            Toast.makeText(context, "未同意使用协议，已退出设置", Toast.LENGTH_SHORT).show()
-            onDecline()
-        }
-
-        val agreeLabel = if (remainingSeconds > 0) {
-            if (stackButtons) "同意并授权使用 (${remainingSeconds}s)" else "同意 (${remainingSeconds}s)"
-        } else {
-            if (stackButtons) "同意并授权使用" else "同意并继续"
-        }
-
-        if (stackButtons) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LiquidGlassButton(
-                    text = agreeLabel,
-                    onClick = onAuthorize,
-                    enabled = canAuthorize,
-                    style = LiquidButtonStyle.PRIMARY,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LiquidGlassButton(
-                    text = "暂不同意并退出",
-                    onClick = handleDecline,
-                    style = LiquidButtonStyle.SECONDARY,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LiquidGlassButton(
-                    text = "暂不同意",
-                    onClick = handleDecline,
-                    style = LiquidButtonStyle.SECONDARY,
-                    modifier = Modifier.weight(1f),
-                )
-                LiquidGlassButton(
-                    text = agreeLabel,
-                    onClick = onAuthorize,
-                    enabled = canAuthorize,
-                    style = LiquidButtonStyle.PRIMARY,
-                    modifier = Modifier.weight(1f),
+                    accent = iosPalette.accent,
+                    dark = iosPalette.dark,
                 )
             }
         }

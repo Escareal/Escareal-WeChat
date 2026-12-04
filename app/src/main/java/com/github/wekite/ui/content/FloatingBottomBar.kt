@@ -67,10 +67,13 @@ import com.github.wekite.ui.content.animation.DampedDragAnimation
 import com.github.wekite.ui.content.animation.InteractiveHighlight
 import com.github.wekite.ui.content.liquid.InnerShadow
 import com.github.wekite.ui.content.liquid.innerShadow
-import com.github.wekite.ui.content.liquid.ios26OpticalLensPass
 import com.github.wekite.ui.content.liquid.lens
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
 import com.github.wekite.ui.content.liquid.vibrancy
+import com.github.wekite.ui.ios26.IOS26_GLASS_AGSL_SHADER
+import com.github.wekite.ui.ios26.Ios26Colors
+import com.github.wekite.ui.ios26.Ios26GlassRecipe
+import com.github.wekite.ui.ios26.Ios26GlassVariant
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -79,6 +82,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.highlight.Highlight
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import kotlin.math.abs
 import kotlin.math.sign
 import androidx.compose.material3.LocalContentColor as M3LocalContentColor
@@ -382,26 +386,38 @@ fun FloatingBottomBar(
                                 shape = { pillShape },
                                 effects = {
                                     if (!isGlassTransparent) {
-                                        vibrancy()
-                                        blur(blurRadius.toPx(), blurRadius.toPx())
+                                        val effectiveFrostPx = blurRadius.toPx().coerceAtLeast(7.dp.toPx())
+                                        blur(effectiveFrostPx, effectiveFrostPx)
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            val tint = if (darkTheme) Color(0xFF0E1824) else Color(0xFFF7FBFF)
-                                            ios26OpticalLensPass(
-                                                refractionHeight = 24.dp.toPx(),
-                                                refractionAmount = 20.dp.toPx(),
-                                                chromaticAberration = 0.22f,
-                                                rimWidth = 2.4.dp.toPx(),
-                                                lightDirX = -0.62f,
-                                                lightDirY = -0.78f,
-                                                specularStrength = if (darkTheme) 0.72f else 0.92f,
-                                                innerShadowStrength = 0.12f,
-                                                tintR = tint.red,
-                                                tintG = tint.green,
-                                                tintB = tint.blue,
-                                                tintAlpha = if (darkTheme) 0.24f else 0.18f,
-                                                isDark = darkTheme,
-                                            )
+                                            val recipe = Ios26GlassRecipe.forVariant(Ios26GlassVariant.REGULAR_SMALL)
+                                            val sf = downscaleFactor.coerceAtLeast(1).toFloat()
+                                            val depthPx = recipe.depthDp.toPx()
+                                            if (padding < depthPx) padding = depthPx
+                                            val accent = if (darkTheme) Ios26Colors.blueDark else Ios26Colors.blue
+                                            runtimeShaderEffect(
+                                                key = "Ios26WeChatBottomBarV1",
+                                                shaderString = IOS26_GLASS_AGSL_SHADER,
+                                                uniformShaderName = "content",
+                                            ) {
+                                                setFloatUniform("resolution", (size.width / sf).coerceAtLeast(1f), (size.height / sf).coerceAtLeast(1f))
+                                                setFloatUniform("offset", -padding / sf, -padding / sf)
+                                                setFloatUniform("pt", density.density / sf)
+                                                setFloatUniform("cornerRadius", (size.height * 0.5f) / sf)
+                                                setFloatUniform("depth", depthPx / sf)
+                                                setFloatUniform("refraction", recipe.refraction)
+                                                setFloatUniform("bevelExponent", recipe.bevelExponent)
+                                                setFloatUniform("dispersion", recipe.dispersion)
+                                                setFloatUniform("splay", recipe.splay)
+                                                setFloatUniform("lightStrength", recipe.lightStrength)
+                                                setFloatUniform("darkMode", if (darkTheme) 1f else 0f)
+                                                setFloatUniform("clearMode", 0f)
+                                                setFloatUniform("tintedMode", 0f)
+                                                setFloatUniform("accent", accent.red, accent.green, accent.blue, accent.alpha)
+                                                setFloatUniform("touch", (size.width * 0.5f) / sf, (size.height * 0.5f) / sf, dampedDragAnimation.pressProgress * 0.5f)
+                                                setFloatUniform("knobFaceOpacity", 0f)
+                                            }
                                         } else {
+                                            vibrancy()
                                             lens(
                                                 refractionHeight = 24.dp.toPx(),
                                                 refractionAmount = 24.dp.toPx(),
@@ -492,23 +508,35 @@ fun FloatingBottomBar(
                             effects = {
                                 val progress = dampedDragAnimation.pressProgress
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val tint = if (darkTheme) Color(0xFF142238) else Color(0xFFFFFFFF)
-                                    ios26OpticalLensPass(
-                                        refractionHeight = lerp(12f, 24f, progress).dp.toPx(),
-                                        refractionAmount = lerp(8f, 22f, progress).dp.toPx(),
-                                        chromaticAberration = lerp(0.14f, 0.36f, progress),
-                                        rimWidth = 2.0.dp.toPx(),
-                                        lightDirX = -0.62f,
-                                        lightDirY = -0.78f,
-                                        specularStrength = if (darkTheme) 0.74f else 0.96f,
-                                        innerShadowStrength = 0.11f,
-                                        tintR = tint.red,
-                                        tintG = tint.green,
-                                        tintB = tint.blue,
-                                        tintAlpha = if (darkTheme) lerp(0.20f, 0.10f, progress) else lerp(0.32f, 0.14f, progress),
-                                        isDark = darkTheme,
-                                        magnifyStrength = lerp(0.03f, 0.09f, progress),
-                                    )
+                                    if (progress > 0.01f) {
+                                        val recipe = Ios26GlassRecipe.forVariant(Ios26GlassVariant.CLEAR)
+                                        val sf = downscaleFactor.coerceAtLeast(1).toFloat()
+                                        val depthPx = recipe.depthDp.toPx()
+                                        if (padding < depthPx) padding = depthPx
+                                        val accent = if (darkTheme) Ios26Colors.blueDark else Ios26Colors.blue
+                                        runtimeShaderEffect(
+                                            key = "Ios26WeChatTabLensV1",
+                                            shaderString = IOS26_GLASS_AGSL_SHADER,
+                                            uniformShaderName = "content",
+                                        ) {
+                                            setFloatUniform("resolution", (size.width / sf).coerceAtLeast(1f), (size.height / sf).coerceAtLeast(1f))
+                                            setFloatUniform("offset", -padding / sf, -padding / sf)
+                                            setFloatUniform("pt", density.density / sf)
+                                            setFloatUniform("cornerRadius", (size.height * 0.5f) / sf)
+                                            setFloatUniform("depth", depthPx / sf)
+                                            setFloatUniform("refraction", recipe.refraction * progress)
+                                            setFloatUniform("bevelExponent", recipe.bevelExponent)
+                                            setFloatUniform("dispersion", recipe.dispersion * progress)
+                                            setFloatUniform("splay", recipe.splay)
+                                            setFloatUniform("lightStrength", recipe.lightStrength * progress)
+                                            setFloatUniform("darkMode", if (darkTheme) 1f else 0f)
+                                            setFloatUniform("clearMode", 1f)
+                                            setFloatUniform("tintedMode", 0f)
+                                            setFloatUniform("accent", accent.red, accent.green, accent.blue, accent.alpha)
+                                            setFloatUniform("touch", (size.width * 0.5f) / sf, (size.height * 0.5f) / sf, progress * 0.7f)
+                                            setFloatUniform("knobFaceOpacity", 0f)
+                                        }
+                                    }
                                 } else {
                                     lens(
                                         refractionHeight = 10.dp.toPx() * progress,
@@ -519,7 +547,8 @@ fun FloatingBottomBar(
                                 }
                             },
                             highlight = {
-                                Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null
+                                else Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress)
                             },
                             layerBlock = {
                                 scaleX = dampedDragAnimation.scaleX
@@ -530,11 +559,11 @@ fun FloatingBottomBar(
                             },
                             onDrawSurface = {
                                 val progress = dampedDragAnimation.pressProgress
+                                // Resting selection is a crisp neutral Apple capsule (never glass-on-glass).
                                 drawRect(
-                                    color = if (!darkTheme) Color.Black.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.1f),
+                                    color = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.075f),
                                     alpha = 1f - progress,
                                 )
-                                drawRect(Color.Black.copy(alpha = 0.03f * progress))
                             },
                         )
                         // miuix's drawBackdrop has no innerShadow param (kyant did); apply it as a
