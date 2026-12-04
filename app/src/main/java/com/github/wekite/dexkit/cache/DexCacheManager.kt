@@ -176,16 +176,28 @@ object DexCacheManager {
     }
 
     private fun clearHostWechatDexCache(): Boolean {
-        val target = KnownPaths.hostWechatDexCacheDir ?: return true
-        // 只清目录内容, 保留目录本身 — 否则目录 owner 会变成 root,
-        // 微信进程将无法再写入缓存。
-        val result = Shell.cmd(
-            "if [ -d \"$target\" ]; then find \"$target\" -mindepth 1 -delete; fi"
-        ).exec()
+        // 清理主微信及全部多用户/分身下的 dex_cache 内容，严格校验非符号链接与真实物理路径，
+        // 仅清空子文件并保留目录本身（避免 owner 变为 root 导致微信进程无法写入）。
+        val script = """
+            ok=0
+            for base in /data/media/*; do
+                uid="${'$'}{base##*/}"
+                case "${'$'}uid" in ''|*[!0-9]*) continue ;; esac
+                d="/data/media/${'$'}uid/Android/data/com.tencent.mm/files/escareal_wechat/dex_cache"
+                if [ -d "${'$'}d" ] && [ ! -L "${'$'}d" ]; then
+                    real="${'$'}(CDPATH= cd -P -- "${'$'}d" 2>/dev/null && pwd -P)"
+                    if [ "${'$'}real" = "${'$'}d" ]; then
+                        (CDPATH= cd -P -- "${'$'}d" && find . -mindepth 1 -maxdepth 2 -delete) || ok=1
+                    fi
+                fi
+            done
+            exit ${'$'}ok
+        """.trimIndent()
+        val result = Shell.cmd(script).exec()
         if (result.isSuccess) {
-            WeLogger.i(TAG, "host wechat dex cache cleared via root: $target")
+            WeLogger.i(TAG, "host wechat dex cache cleared via root (all users)")
         } else {
-            WeLogger.w(TAG, "failed to clear host wechat dex cache: ${result.err.joinToString()}")
+            WeLogger.w(TAG, "failed to clear host wechat dex cache")
         }
         return result.isSuccess
     }

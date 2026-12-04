@@ -102,7 +102,7 @@ object FeaturesLoader {
                 }
             } catch (e: Exception) {
                 WeLogger.e(TAG, "cache load failed for $path", e)
-                runCatching { DexCacheManager.deleteCache(path) }
+                runCatching { DexCacheManager.deleteCache((item as BaseFeature).name) }
                 failedItems += item
             }
         }
@@ -132,6 +132,7 @@ object FeaturesLoader {
 
             val boundActivity = activity
             withContext(Dispatchers.Main) {
+                if (boundActivity.isFinishing || boundActivity.isDestroyed) return@withContext
                 showComposeDialog(boundActivity, directlyDismissable = true) {
                     DexResolver(
                         boundActivity,

@@ -345,10 +345,12 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
             return
         }
         val contentMatched = isAntiRecallNoticeText(msgInfo.content)
+        val boundKey = "${msgInfo.createTime}:${msgInfo.content.hashCode()}"
+        view.setTag(GLASS_CAPSULE_TAG_KEY + 1, boundKey)
         applyRecallCapsuleToView(view, contentMatched)
-        // Re-apply after WeChat finishes async bindView/filling so native resets cannot wipe the glass capsule.
+        // Re-apply after WeChat finishes async bindView/filling, only if view was not recycled.
         view.post {
-            if (glassCapsule) {
+            if (glassCapsule && view.getTag(GLASS_CAPSULE_TAG_KEY + 1) == boundKey) {
                 applyRecallCapsuleToView(view, contentMatched)
             }
         }

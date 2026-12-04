@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a reproducible bug, crash, or compatibility issue in Escareal WeChat
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. Please do **not** upload personal WeChat databases, chat logs, or login tokens.
+  - type: input
+    id: version
+    attributes:
+      label: Escareal WeChat Version
+      description: Found in Settings -> About (e.g. 1.1.0 (8))
+      placeholder: "1.1.0 (8)"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_mode
+    attributes:
+      label: Installation Mode
+      options:
+        - "Unified Root ZIP (Magisk + Zygisk)"
+        - "Unified Root ZIP (KernelSU / KernelSU Next + Zygisk)"
+        - "Unified Root ZIP (APatch / SukiSU Ultra + Zygisk)"
+        - "Standalone APK (LSPosed / Vector)"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device / Android / WeChat Version
+      description: Include Android version (e.g. Android 15/16/17), ABI, and WeChat versionName + versionCode
+      placeholder: "Android 15 (arm64-v8a), WeChat 8.0.80 (3220), Main / Clone User 999"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened & Steps to Reproduce
+      description: Clear, numbered steps to reproduce the issue
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs / Stack Trace
+      description: Paste crash stack trace or sanitized WeLogger output (redact personal IDs if any)
+      render: text

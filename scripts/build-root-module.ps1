@@ -1,5 +1,7 @@
 ﻿param(
     [switch]$SkipGradle,
+    [switch]$Release,
+    [switch]$Offline,
     [string]$ApkPath = "",
     [string]$VersionNameOverride = "",
     [string]$VersionCodeOverride = "",
@@ -25,11 +27,18 @@ if ([string]::IsNullOrWhiteSpace($versionName) -or [string]::IsNullOrWhiteSpace(
 }
 
 # 2. Optionally build standalone APK via Gradle
+$buildVariantDir = if ($Release) { "release" } else { "debug" }
+$assembleTask = if ($Release) { ":app:assembleStandardRelease" } else { ":app:assembleStandardDebug" }
 if (-not $SkipGradle -and [string]::IsNullOrWhiteSpace($ApkPath)) {
-    Write-Host "[1/5] Building standalone APK via Gradle..." -ForegroundColor Cyan
+    if ($Release -and [string]::IsNullOrWhiteSpace($env:ESCAREAL_WECHAT_KEYSTORE_FILE)) {
+        throw "Release build requires ESCAREAL_WECHAT_KEYSTORE_FILE (and password/alias env vars). Debug signing is forbidden for formal releases."
+    }
+    Write-Host "[1/5] Building standalone APK via Gradle ($assembleTask)..." -ForegroundColor Cyan
     Push-Location $project
     try {
-        & .\gradlew.bat :app:testStandardDebugUnitTest :app:assembleStandardDebug --offline --no-daemon --no-configuration-cache --console=plain -x :libs:common:bsh:jjtreeGen -x :libs:common:bsh:javaccGen
+        $gradleArgs = @(":app:testStandardDebugUnitTest", $assembleTask, "--no-daemon", "--no-configuration-cache", "--console=plain", "-x", ":libs:common:bsh:jjtreeGen", "-x", ":libs:common:bsh:javaccGen")
+        if ($Offline) { $gradleArgs += "--offline" }
+        & .\gradlew.bat @gradleArgs
         if ($LASTEXITCODE -ne 0) {
             throw "Gradle build failed with exit code $LASTEXITCODE"
         }
@@ -40,10 +49,15 @@ if (-not $SkipGradle -and [string]::IsNullOrWhiteSpace($ApkPath)) {
 
 # 3. Locate APK & prebuilt Zygisk native loaders
 if ([string]::IsNullOrWhiteSpace($ApkPath)) {
-    $apkDir = Join-Path $project "app\build\outputs\apk\standard\debug"
-    $foundApk = Get-ChildItem -LiteralPath $apkDir -Filter "*.apk" -File -ErrorAction SilentlyContinue |
+    $apkDir = Join-Path $project "app\build\outputs\apk\standard\$buildVariantDir"
+    $foundApk = Get-ChildItem -LiteralPath $apkDir -Filter "Escareal-WeChat-*.apk" -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
+    if ($null -eq $foundApk) {
+        $foundApk = Get-ChildItem -LiteralPath $apkDir -Filter "*.apk" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+    }
     if ($null -eq $foundApk) {
         throw "No APK found under: $apkDir"
     }
@@ -186,9 +200,30 @@ try {
 }
 
 # Copy standalone APK to dist/
-$apkOutName = "Escareal-WeChat-$versionName-standard-debug.apk"
+$apkOutName = if ($Release) {
+    "Escareal-WeChat-$versionName-standard-release.apk"
+} else {
+    "Escareal-WeChat-$versionName-standard-debug.apk"
+}
 $apkOutPath = Join-Path $outRoot $apkOutName
 Copy-Item -LiteralPath $ApkPath -Destination $apkOutPath -Force
+
+# Verify release signing strictly when -Release is set
+$apksigner = "C:\Android\Sdk\build-tools\37.0.0\apksigner.bat"
+$signerSha = ""
+if (Test-Path -LiteralPath $apksigner) {
+    $certOut = & $apksigner verify --print-certs $apkOutPath 2>&1 | Out-String
+    if ($Release -and ($LASTEXITCODE -ne 0 -or $certOut -match 'CN=Android Debug')) {
+        throw "Release APK signature check failed (unsigned or Debug certificate detected):`n$certOut"
+    }
+    $m = [regex]::Match($certOut, 'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})')
+    if ($m.Success) {
+        $signerSha = $m.Groups[1].Value.ToLowerInvariant()
+    }
+}
+if ($Release -and [string]::IsNullOrWhiteSpace($signerSha)) {
+    throw "Failed to extract Release APK signer SHA-256 certificate fingerprint."
+}
 
 $zipSha = Get-Sha256Lower $zipPath
 $apkSha = Get-Sha256Lower $apkOutPath
@@ -206,16 +241,7 @@ if ($WriteRepoMetadata) {
     $nowUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $notes = if ($ReleaseNotes) { $ReleaseNotes } else { "Escareal WeChat v$versionName：全新 iOS 26 液态玻璃原生 UI，支持 Magisk / KernelSU / KernelSU Next / APatch / SukiSU 统一 Root 模块 ZIP 与独立 LSPosed / Vector APK。" }
 
-    # Extract signer SHA-256 via apksigner if available
-    $signerSha = ""
-    $apksigner = "C:\Android\Sdk\build-tools\37.0.0\apksigner.bat"
-    if (Test-Path -LiteralPath $apksigner) {
-        $certOut = & $apksigner verify --print-certs $apkOutPath 2>&1 | Out-String
-        $m = [regex]::Match($certOut, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})')
-        if ($m.Success) {
-            $signerSha = $m.Groups[1].Value.ToLowerInvariant()
-        }
-    }
+    # Reuse signer SHA-256 extracted above
 
     # Root update.json (Magisk / KernelSU / KernelSU Next / APatch / SukiSU)
     $updateJson = [ordered]@{

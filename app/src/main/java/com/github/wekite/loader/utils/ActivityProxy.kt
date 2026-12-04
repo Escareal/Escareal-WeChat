@@ -262,11 +262,22 @@ object ActivityProxy {
         private fun handleExecuteTransaction(msg: Message) {
             runCatching {
                 val transaction = msg.obj
-                val callbacks = transaction.javaClass.getDeclaredMethod("getCallbacks")
-                    .makeAccessible()
-                    .invoke(transaction) as? List<*> ?: return
+                // Android 15+ (API 35-37) stores LaunchActivityItem inside mTransactionItems
+                // (getTransactionItems()), leaving getCallbacks() null/empty. Check both.
+                val items = runCatching {
+                    transaction.javaClass.getDeclaredMethod("getTransactionItems")
+                        .makeAccessible()
+                        .invoke(transaction) as? List<*>
+                }.getOrNull().orEmpty()
+                val callbacks = runCatching {
+                    transaction.javaClass.getDeclaredMethod("getCallbacks")
+                        .makeAccessible()
+                        .invoke(transaction) as? List<*>
+                }.getOrNull().orEmpty()
+                val combined = if (items.isNotEmpty()) items else callbacks
+                if (combined.isEmpty()) return
 
-                callbacks.forEach { item ->
+                combined.forEach { item ->
                     if (item != null && item.javaClass.name.contains("LaunchActivityItem")) {
                         val intentField = item.javaClass.getDeclaredField("mIntent")
                             .makeAccessible()

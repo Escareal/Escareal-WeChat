@@ -6,5 +6,9 @@
             android:exported="true"
             android:label="Liquid Glass V2 Demo"
             android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+        <activity
+            android:name="com.github.wekite.ui.ios26.Ios26ShowcaseActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Material3.DynamicColors.DayNight.NoActionBar" />
     </application>
 </manifest>

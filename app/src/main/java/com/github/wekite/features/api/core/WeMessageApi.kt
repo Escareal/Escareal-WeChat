@@ -626,7 +626,8 @@ object WeMessageApi : ApiFeature(), IResolveDex {
             runCatching {
                 val next = WeDatabaseApi.rawQuery(
                     "SELECT msgId FROM message WHERE talker = ? AND msgId > ? ORDER BY msgId LIMIT 1",
-                    arrayOf(talker, anchor)
+                    arrayOf(talker, anchor),
+                    coreMessageRead = true,
                 ).use { if (it.moveToFirst()) it.getLong(0) else null }
                 // 中点必须严格大于 anchor 且小于 next，否则无间隙，回退追加
                 val mid = (anchor + (next ?: (anchor + 2))) / 2

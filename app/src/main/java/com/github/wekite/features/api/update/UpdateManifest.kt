@@ -47,6 +47,7 @@ data class UpdateManifest(
 
     companion object {
         private val SHA256 = Regex("^[0-9a-f]{64}$")
+        private val VERSION_NAME = Regex("^[0-9A-Za-z._+-]{1,40}$")
 
         fun parse(raw: String): UpdateManifest {
             val json = JSONObject(raw.removePrefix("\uFEFF"))
@@ -58,6 +59,9 @@ data class UpdateManifest(
                 "无效的更新渠道: $channel"
             }
 
+            val versionName = json.getString("versionName").trim()
+            require(VERSION_NAME.matches(versionName)) { "无效的 versionName 格式" }
+
             val apkSha = json.optString("apkSha256").lowercase()
             val signerSha = json.optString("signerCertificateSha256").lowercase()
             require(SHA256.matches(apkSha)) { "apkSha256 不是 SHA-256" }
@@ -66,7 +70,7 @@ data class UpdateManifest(
             return UpdateManifest(
                 schemaVersion = schema,
                 channel = channel,
-                versionName = json.getString("versionName"),
+                versionName = versionName,
                 versionCode = json.getInt("versionCode"),
                 tagName = json.getString("tagName"),
                 publishedAt = json.optString("publishedAt"),
@@ -144,8 +148,11 @@ object UpdateConfig {
         }.getOrDefault(false)
     }
 
-    fun orderedMirrorPrefixes(context: Context?): List<String> =
-        if (isVpnActive(context)) MIRROR_PREFIXES else DOMESTIC_FIRST_PREFIXES
+    /**
+     * Direct GitHub is always attempted first so third-party acceleration mirrors never
+     * observe update metadata unless a direct GitHub connection actually fails.
+     */
+    fun orderedMirrorPrefixes(context: Context?): List<String> = MIRROR_PREFIXES
 
     fun isTrustedHost(host: String): Boolean {
         val h = host.lowercase()

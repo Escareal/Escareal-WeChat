@@ -1,82 +1,66 @@
-# Escareal WeChat — 多平台分发与上架状态追踪
+# Escareal WeChat — 多平台正式发布与兼容状态追踪
 
-更新时间：2026-12-04（对应发布版本 `v1.1.0` / `versionCode 8`）
-
-## 1. 交付产物与校验（GitHub Release `v1.1.0`）
-
-- Release 页面：https://github.com/Escareal/Escareal-WeChat/releases/tag/v1.1.0
-- 统一 Root 模块 ZIP（适配 Magisk / KernelSU / KernelSU Next / APatch / SukiSU）：
-  - 文件：`Escareal-WeChat-1.1.0-zygisk.zip`（89,091,651 字节）
-  - SHA-256：`2c1dd1a8f5b46aabcfc461cb85497d12540bd731abbece2e66e6a00eedb271a4`
-- 独立安装包（LSPosed / Vector）：
-  - 文件：`Escareal-WeChat-1.1.0-standard-debug.apk`（88,699,516 字节）
-  - SHA-256：`325e64dc81e84f1335dabcc80d0df137989eee9c874348da24ae3a68ff83c95e`
-  - 签名验证：`apksigner verify` 通过（APK Signature Scheme v2: `true`）
-- 在线更新清单：
-  - Root 管理器 `updateJson`：https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/update.json
-  - MMRL 兼容仓库：https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/mmrl/
-- 自动化构建脚本：[scripts/build-root-module.ps1](../scripts/build-root-module.ps1)
+更新时间：2026-12-04（正式签名版 `v1.1.0` / `versionCode 8`）
 
 ---
 
-## 2. 真机虚拟机（`emulator-5554`，Android 14 + Magisk 26.4 Zygisk）生命周期实测
+## 1. 统一正式发行物与校验（唯一源码、唯一版本、正式签名）
 
-| 测试项 | 结果 | 验证详情 |
-| --- | --- | --- |
-| 首次安装（`v1.0.9-test` / code 7） | **通过** | `magisk --install-module` 全量 SHA-256 校验通过，自动提取 `zygisk/arm64-v8a.so`、28 个 `classes*.dex` + `dex.list`、`webroot/` 并同步伴侣应用 |
-| 热升级（`v1.0.9-test -> v1.1.0`） | **通过** | 识别 `Upgrading Escareal WeChat: v1.0.9-test -> v1.1.0`，`module.prop` 升级至 code 8 |
-| `action.sh` 快捷入口 | **通过** | 输出版本号与已启用目标数，成功拉起 `EscarealHubActivity` |
-| 回滚降级（`v1.1.0 -> v1.0.9-test`） | **通过** | 识别 `Rolling back Escareal WeChat: v1.1.0 -> v1.0.9-test`，`pm install -r -d` 降级成功，完整保留 `/data/adb/escareal_wechat/injection-targets.tsv` |
-| 卸载清理（`uninstall.sh`） | **通过** | 退出码 0，彻底清理 `/data/adb/escareal_wechat`（`UNINSTALL_STATE_CLEAN`） |
-| Shell 语法检查（Android `/system/bin/sh -n`） | **通过** | `customize.sh`、`verify.sh`、`post-fs-data.sh`、`service.sh`、`config.sh`、`action.sh`、`uninstall.sh` 全部 0 语法错误 |
-
----
-
-## 3. 各平台上架状态总览
-
-| 平台 | 当前状态 | 链接 / 说明 |
-| --- | --- | --- |
-| **MMRL（官方兼容仓库直连）** | **已通过 / 已上线** | 仓库地址 `https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/mmrl/`（已实测 HTTP 200：`config.json`、`json/modules.json` 均在线可用） |
-| **Magisk Modules Alt Repo** | **已提交，待审核** | https://github.com/Magisk-Modules-Alt-Repo/submission/issues/874 |
-| **KernelSU Next Modules Repo** | **已提交 PR，待审核** | https://github.com/KernelSU-Next/KernelSU-Next-Modules-Repo/pull/35 |
-| **KernelSU Modules Repo** | **待人工网页提交** | 官方 GitHub `KernelSU-Modules-Repo/submission` 已归档只读（403），需在官方门户 https://modules.kernelsu.org/submission 登录后粘贴下方材料提交 |
-| **Androidacy (AMMR)** | **待人工网页提交** | 需 Androidacy 独立账号登录与人机验证（https://www.androidacy.com/modules-repo/），下方已备齐完整提交表单内容 |
-| **IzzyOnDroid** | **待人工 GitLab 提交** | Fastlane 元数据（`fastlane/metadata/android/{zh-CN,en-US}/` + 4 张截图 + changelog）已推送到 `main`，需用 GitLab 账号在 https://gitlab.com/IzzyOnDroid/repo/-/issues/new 提交下方模板 |
+- **GitHub Release 标签**：`v1.1.0`（`https://github.com/Escareal/Escareal-WeChat/releases/tag/v1.1.0`）
+- **正式独立 APK（LSPosed / Vector）**：
+  - 文件名：`Escareal-WeChat-1.1.0-standard-release.apk`（`13,719,047` 字节，R8 压缩优化）
+  - SHA-256：`59305d2d5f8f6a83edeb81b2580c2b767a19a5a1fa4aeadc9f2443dd4203f534`
+  - 签名验证：`apksigner verify` 通过（APK Signature Scheme v3: `true`，v1: `false`，RSA 4096-bit，`CN=Escareal`）
+  - 签名证书 SHA-256 指纹：`268174fb57fa379281e0c13efd87033b3a2bdc4d39bb1f38da700f20ae53854b`
+- **统一 Root 模块 ZIP（Zygisk 模式）**：
+  - 文件名：`Escareal-WeChat-1.1.0-zygisk.zip`（`14,099,736` 字节）
+  - SHA-256：`6349e6bb1f121afab66a7d610610d606040c910fa9a133b3dd6b099e3dad7fce`
+- **校验清单与在线元数据**：
+  - `dist/SHA256SUMS.txt`
+  - `dist/update-manifest.json`（应用内更新清单，已含正式 APK SHA-256 与证书指纹）
+  - `update.json`（Root 管理器在线更新清单）
+  - `mmrl/config.json`、`mmrl/json/modules.json`（MMRL 兼容仓库）
 
 ---
 
-## 4. 待人工登录平台的即拷即用提交模板
+## 2. 平台兼容实测与发布状态总览（诚实标注原则）
 
-### A. KernelSU 官方门户（https://modules.kernelsu.org/submission）
+> 未经对应内核或真机实际刷入测试的平台，均明确标注为 **“脚本规范兼容 / 待对应内核真机实测”**，不提前宣称“已实测支持”。
+
+| 目标平台 | 兼容实测状态 | 发布 / 提交状态 | 需要用户确认或执行的操作 |
+| --- | --- | --- | --- |
+| **GitHub Releases** | **已就绪**（Release APK + Root ZIP + `SHA256SUMS.txt` + `update-manifest.json` 已全部生成） | 待推送标签 `v1.1.0` 并上传正式附件 | 确认后执行 `git push` 与 `gh release` 上传正式签名产物替换旧测试附件 |
+| **MMRL（官方仓库直连）** | **已实测通过**（Magisk 26.4 Zygisk VM） | `mmrl/config.json` 与 `mmrl/json/modules.json` 已更新至正式版 | 推送 `main` 分支后即自动同步生效 |
+| **Magisk Alt Repo** | **已实测通过**（Android 14 + Magisk 26.4 Zygisk VM） | 已提交（`Magisk-Modules-Alt-Repo/submission#874`），待同步正式版 Release | 更新 GitHub Release 正式产物后，在原 Issue 补充正式版 SHA-256 与审计报告链接 |
+| **KernelSU** | **脚本规范兼容 / 待 KernelSU 真机内核实测** | 官方 GitHub 提交仓已归档只读（403），需网页门户提交 | 登录 https://modules.kernelsu.org/submission 粘贴下方模板（建议完成 KSU 真机实测后再正式标称兼容） |
+| **KernelSU Next** | **脚本规范兼容 / 待 KernelSU Next 真机内核实测** | 已提交 PR（`KernelSU-Next/KernelSU-Next-Modules-Repo#35`） | 更新 GitHub Release 正式产物后，在 PR 中补充正式签名与测试状态说明 |
+| **APatch** | **脚本规范兼容 / 待 APatch 真机内核实测** | ZIP 已遵循 APatch + ZygiskNext / ReZygisk 模块规范（含 `webroot/`、`action.sh`、`update.json`） | 完成 APatch 真机实测后，可向 APatch 社区模块索引或直接通过 `update.json` / MMRL 分发 |
+| **SukiSU Ultra** | **脚本规范兼容 / 待 SukiSU Ultra 真机内核实测** | ZIP 已遵循 KSU/SukiSU 模块规范（含 `webroot/`、`action.sh`、`update.json`） | 完成 SukiSU Ultra 真机实测后，通过其模块索引或 MMRL 仓库分发 |
+| **Androidacy (AMMR)** | **暂缓提交（待用户审核授权条款）** | **未提交 / 未代为接受任何协议** | 请先审阅下方第 3 节条款风险提示；若您确认接受条款，再由您亲自登录 https://www.androidacy.com/modules-repo/ 完成人机验证与提交 |
+
+---
+
+## 3. Androidacy (AMMR) 授权条款审核结论（重要）
+
+在提交前已审阅 Androidacy Terms of Service、Module Repository Policy 与 Contribution License Policy 的公开摘要（详见 https://www.androidacy.com ）：
+
+1. **分发与镜像授权**：开发者保留原始代码版权，但提交模块至 Androidacy 仓库即授予 Androidacy 托管、镜像分发以及为适配其管理器（AMM）而进行格式/兼容性调整的权利。
+2. **平台单方下架权**：Androidacy 保留随时拒绝、下架或移除模块的权利，且按“现状（as-is）”提供托管服务。
+3. **英文文档要求**：要求提供清晰的英文 `README.md`、完整开源归属声明与持续维护承诺。
+4. **本次处理原则**：因涉及第三方平台分发授权及独立账号/人机验证，**本次未擅自接受任何不可撤销或长期第三方协议**。请您亲自审阅官方最新条款并决定是否上架。
+
+---
+
+## 4. 人工登录平台即拷即用提交信息（正式签名版 `v1.1.0`）
+
 - **Module ID**: `escareal_wechat`
 - **Module Name**: `Escareal WeChat`
 - **Author**: `Escareal`
 - **License**: `GPL-3.0`
 - **Repository**: `https://github.com/Escareal/Escareal-WeChat`
 - **Release ZIP**: `https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.0/Escareal-WeChat-1.1.0-zygisk.zip`
+- **Release APK**: `https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.0/Escareal-WeChat-1.1.0-standard-release.apk`
 - **Update JSON**: `https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/update.json`
-- **Description**: `Open-source (GPL-3.0) WeChat enhancement module with Apple iOS 26 Liquid Glass native UI, multi-user/clone independent management, WebUI target control, and unified Zygisk Root module support.`
-
-### B. Androidacy Module Manager（https://www.androidacy.com/modules-repo/）
-- **Module ID**: `escareal_wechat`
-- **Name**: `Escareal WeChat`
-- **Author**: `Escareal`
-- **License**: `GPL-3.0`
-- **Source & Homepage**: `https://github.com/Escareal/Escareal-WeChat`
-- **Update JSON**: `https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/update.json`
-- **Download URL**: `https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.0/Escareal-WeChat-1.1.0-zygisk.zip`
-- **Compatibility**: Android 9+ (API 28+), arm64-v8a / armeabi-v7a, Magisk / KernelSU / KernelSU Next / APatch / SukiSU (Zygisk).
-
-### C. IzzyOnDroid（https://gitlab.com/IzzyOnDroid/repo/-/issues/new）
-- **Title**: `Add Escareal WeChat (dev.escareal.wechat)`
-- **Body**:
-```markdown
-- **App Name**: Escareal WeChat
-- **Package Name**: `dev.escareal.wechat`
-- **License**: GPL-3.0
-- **Source Code**: https://github.com/Escareal/Escareal-WeChat
-- **Releases**: https://github.com/Escareal/Escareal-WeChat/releases
-- **APK Asset**: `Escareal-WeChat-1.1.0-standard-debug.apk` (standalone LSPosed / Vector Xposed module)
-- **Fastlane Metadata**: Included in repo under `fastlane/metadata/android/{en-US,zh-CN}/` (title, descriptions, changelogs, phoneScreenshots).
-- **Anti-Features**: None (100% local, zero telemetry, no ads, no tracking).
-```
+- **Release ZIP SHA-256**: `6349e6bb1f121afab66a7d610610d606040c910fa9a133b3dd6b099e3dad7fce`
+- **Release APK SHA-256**: `59305d2d5f8f6a83edeb81b2580c2b767a19a5a1fa4aeadc9f2443dd4203f534`
+- **APK Signer SHA-256**: `268174fb57fa379281e0c13efd87033b3a2bdc4d39bb1f38da700f20ae53854b`

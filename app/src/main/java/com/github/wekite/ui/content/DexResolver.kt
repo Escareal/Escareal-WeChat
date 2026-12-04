@@ -210,8 +210,8 @@ fun DexResolver(
         phase = DexResolverPhase.Scanning
 
         scope.launch {
+            val progressChannel = Channel<ScanProgress>(Channel.UNLIMITED)
             try {
-                val progressChannel = Channel<ScanProgress>(Channel.UNLIMITED)
                 launch(Dispatchers.Main) {
                     for (p in progressChannel) updateProgress(p)
                 }
@@ -229,7 +229,6 @@ fun DexResolver(
                         .filterNotNull()
                 }
 
-                progressChannel.close()
                 val elapsed = (System.currentTimeMillis() - startedAtMs).coerceAtLeast(100L)
                 phase = DexResolverPhase.Done(
                     total = outdatedItems.size,
@@ -239,6 +238,8 @@ fun DexResolver(
             } catch (e: Exception) {
                 WeLogger.e(TAG, "scanning failed", e)
                 phase = DexResolverPhase.Error("扫描过程中发生异常：${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                progressChannel.close()
             }
         }
     }

@@ -1,19 +1,23 @@
-## 描述 / Description
+## Summary
 
-## 类型 / Type
-- [ ] Bug 修复
-- [ ] 新功能
-- [ ] 文档更新
-- [ ] 其他
+- What bug does this PR fix or what enhancement does it add?
+- Related Issue: `#`
 
-## 清单 / Checklist
-- [ ] 我已阅读并遵循贡献指南
-- [ ] 我已在本地测试这些更改
-- [ ] 我已更新相关文档或注释
-- [ ] 我确认此更改不会破坏任何原有功能
-- [ ] 我已在多个微信版本上测试此更改
+## Checklist (Required Before Merge)
 
-### 合规性与原创性声明 / Compliance & Originality
-- [ ] **如果参考了其他开源项目，我已在“其他信息”中明确标注来源及协议**
+- [ ] Changes are scoped to the stated issue (no unrelated UI or architecture rewrites)
+- [ ] Native library hiding & module loading mechanisms (`wekite-zygisk/native/`, `app/src/main/jniLibs/`, `StartupAgent.kt`) are untouched (or changes explicitly approved)
+- [ ] No new unrequested permissions, external network endpoints, or hardcoded IPs/credentials
+- [ ] Any SQLite access enforces `WeChatDatabaseGate` and uses parameterized queries
+- [ ] `:app:testStandardDebugUnitTest` passes
+- [ ] `scripts/security-check.ps1` passes (ELF 16KB alignment, manifest, URL/IP scan)
 
-## 其他信息 / Additional Information
+## Verification Matrix (Be Honest — Never Fabricate)
+
+| Check | Status (`Passed` / `Not Tested` / `N/A`) | Environment / Evidence |
+| --- | --- | --- |
+| JVM Unit Tests | | |
+| Static Security & ELF 16KB Check | | |
+| Android VM / Device APK Install | | |
+| Root ZIP Install / Upgrade / Uninstall | | |
+| Real WeChat Logged-in Hook Test | | |

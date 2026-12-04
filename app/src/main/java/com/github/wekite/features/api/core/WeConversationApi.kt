@@ -256,17 +256,17 @@ object WeConversationApi : ApiFeature(), IResolveDex {
     }
 
     fun markAllAsRead() {
-        val cursor = WeDatabaseApi.rawQuery("SELECT username FROM rconversation WHERE unReadCount>0 OR unReadMuteCount>0 OR atCount>0")
-        while (cursor.moveToNext()) {
-            val talker = cursor.getString(0)
-            try {
-                methodUpdateUnreadByTalker.method.invoke(conversationStorage, talker)
-                WeLogger.d(TAG, "marked $talker as read")
-            } catch (ex: Exception) {
-                WeLogger.w(TAG, "exception while updating unread count for $talker", ex)
+        WeDatabaseApi.rawQuery("SELECT username FROM rconversation WHERE unReadCount>0 OR unReadMuteCount>0 OR atCount>0").use { cursor ->
+            while (cursor.moveToNext()) {
+                val talker = cursor.getString(0)
+                try {
+                    methodUpdateUnreadByTalker.method.invoke(conversationStorage, talker)
+                    WeLogger.d(TAG, "marked conversation as read")
+                } catch (ex: Exception) {
+                    WeLogger.w(TAG, "exception while updating unread count", ex)
+                }
             }
         }
-        cursor.close()
     }
 
 //    fun markAllAsRead() {
@@ -507,12 +507,12 @@ object WeConversationApi : ApiFeature(), IResolveDex {
     }
 
     fun setAllConversationVisibility(visible: Boolean) {
-        val cursor = WeDatabaseApi.rawQuery("SELECT username FROM rconversation")
         val talkers = mutableListOf<String>()
-        while (cursor.moveToNext()) {
-            talkers += cursor.getString(0)
+        WeDatabaseApi.rawQuery("SELECT username FROM rconversation").use { cursor ->
+            while (cursor.moveToNext()) {
+                talkers += cursor.getString(0)
+            }
         }
-        cursor.close()
         setConversationsVisibility(visible, talkers.toTypedArray())
     }
 

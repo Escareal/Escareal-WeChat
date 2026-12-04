@@ -68,7 +68,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
         }
     }
 
-    lateinit var db: SQLiteDatabase
+    private lateinit var db: SQLiteDatabase
 
     val isReady: Boolean get() = ::db.isInitialized
 
@@ -421,10 +421,15 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
         return result
     }
 
-    @Suppress("NOTHING_TO_INLINE")
-    inline fun execStatement(statement: String, args: Array<Any>? = null) = db.execSQL(statement, args)
+    fun execStatement(statement: String, args: Array<Any>? = null) {
+        if (WeChatDatabaseGate.denied("execStatement")) return
+        db.execSQL(statement, args)
+    }
 
-    inline fun <T> transaction(block: () -> T): T {
+    fun <T> transaction(block: () -> T): T {
+        if (WeChatDatabaseGate.denied("transaction")) {
+            throw SecurityException("WeChat database access is disabled by user preference")
+        }
         db.beginTransaction()
         return try {
             val result = block()
@@ -589,11 +594,10 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
     fun getGroupMembers(groupId: String): List<WeContact> {
         if (!groupId.isGroupChatWxId) return emptyList()
 
-        val roomSql = SqlStatements.GROUP_MEMBERS.format(groupId)
-        val roomResult = executeQuery(roomSql)
+        val roomResult = executeQuery("SELECT memberlist FROM chatroom WHERE chatroomname = ?", arrayOf(groupId))
 
         if (roomResult.isEmpty()) {
-            WeLogger.w(TAG, "failed to get group info for $groupId")
+            WeLogger.w(TAG, "failed to get group info for group")
             return emptyList()
         }
 
@@ -603,9 +607,23 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
         val members = memberListStr.split(";").filter { it.isNotEmpty() }
         if (members.isEmpty()) return emptyList()
 
-        val idsStr = members.joinToString(",") { "'$it'" }
+        val placeholders = members.joinToString(",") { "?" }
+        val sql = """
+            SELECT
+                r.username,
+                r.nickname,
+                r.alias,
+                r.conRemark,
+                r.pyInitial,
+                r.quanPin,
+                r.type,
+                i.reserved2 AS avatarUrl
+            FROM rcontact r
+            LEFT JOIN img_flag i ON r.username = i.username
+            WHERE r.username IN ($placeholders)
+        """.trimIndent()
 
-        return mapToContacts(executeQuery(SqlStatements.groupMembers(idsStr)))
+        return mapToContacts(executeQuery(sql, members.toTypedArray()))
     }
 
     /**
@@ -617,6 +635,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
      */
     fun getGroupMemberDisplayName(groupId: String, memberId: String): String {
         if (!groupId.isGroupChatWxId || memberId.isEmpty()) return ""
+        if (WeChatDatabaseGate.denied("getGroupMemberDisplayName")) return ""
         try {
             val cursor = db.rawQuery(
                 "SELECT roomdata FROM chatroom WHERE chatroomname = ?",
@@ -630,7 +649,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
                 }
             }
         } catch (e: Exception) {
-            WeLogger.e(TAG, "failed to get group member display name; groupId=$groupId, memberId=$memberId", e)
+            WeLogger.e(TAG, "failed to get group member display name", e)
         }
         return ""
     }
@@ -644,6 +663,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
      */
     fun getGroupMemberInviter(groupId: String, memberId: String): String {
         if (!groupId.isGroupChatWxId || memberId.isEmpty()) return ""
+        if (WeChatDatabaseGate.denied("getGroupMemberInviter")) return ""
         try {
             val cursor = db.rawQuery(
                 "SELECT roomdata FROM chatroom WHERE chatroomname = ?",
@@ -657,7 +677,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
                 }
             }
         } catch (e: Exception) {
-            WeLogger.e(TAG, "failed to get group member inviter; groupId=$groupId, memberId=$memberId", e)
+            WeLogger.e(TAG, "failed to get group member inviter", e)
         }
         return ""
     }
@@ -680,8 +700,17 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
      */
     fun getMessages(convId: String, pageIndex: Int = 1, pageSize: Int = 20): List<WeMessage> {
         if (convId.isEmpty()) return emptyList()
-        val offset = (pageIndex - 1) * pageSize
-        return executeQuery(SqlStatements.messages(convId, pageSize, offset)).map { row ->
+        val safePage = pageIndex.coerceAtLeast(1)
+        val safeSize = pageSize.coerceAtLeast(1)
+        val offset = (safePage - 1) * safeSize
+        val sql = """
+            SELECT msgId, msgSvrId, talker, content, type, createTime, isSend
+            FROM message
+            WHERE talker = ?
+            ORDER BY createTime DESC
+            LIMIT ? OFFSET ?
+        """.trimIndent()
+        return executeQuery(sql, arrayOf(convId, safeSize, offset)).map { row ->
             WeMessage(
                 msgId = row.long("msgId"),
                 msgSvrId = row.long("msgSvrId"),
@@ -700,7 +729,15 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
      */
     fun getMessagesSince(convId: String, sinceTime: Long, pageSize: Int = 500): List<WeMessage> {
         if (convId.isEmpty()) return emptyList()
-        return executeQuery(SqlStatements.messagesSince(convId, sinceTime, pageSize)).map { row ->
+        val safeSize = pageSize.coerceAtLeast(1)
+        val sql = """
+            SELECT msgId, msgSvrId, talker, content, type, createTime, isSend
+            FROM message
+            WHERE talker = ? AND createTime >= ?
+            ORDER BY createTime DESC
+            LIMIT ?
+        """.trimIndent()
+        return executeQuery(sql, arrayOf(convId, sinceTime, safeSize)).map { row ->
             WeMessage(
                 msgId = row.long("msgId"),
                 msgSvrId = row.long("msgSvrId"),
@@ -767,7 +804,7 @@ object WeDatabaseApi : ApiFeature(), IResolveDex {
      */
     fun getAvatarUrl(wxid: String): String {
         if (wxid.isEmpty()) return ""
-        val result = executeQuery(SqlStatements.avatar(wxid))
+        val result = executeQuery("SELECT i.reserved2 AS avatarUrl FROM img_flag i WHERE i.username = ?", arrayOf(wxid))
         return if (result.isNotEmpty()) {
             result[0]["avatarUrl"] as? String ?: ""
         } else {

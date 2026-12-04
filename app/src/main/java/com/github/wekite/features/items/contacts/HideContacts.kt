@@ -160,7 +160,12 @@ object HideContacts : ClickableFeature(), IResolveDex, WeChatInputBarApi.IInputB
         if (screenOffReceiverRegistered) return
         // ACTION_USER_PRESENT used to be in this filter but onReceive never handled it.
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
-        HostInfo.application.registerReceiver(ScreenOffReceiver, filter)
+        androidx.core.content.ContextCompat.registerReceiver(
+            HostInfo.application,
+            ScreenOffReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         screenOffReceiverRegistered = true
         WeLogger.d(TAG, "registered screen off receiver")
     }

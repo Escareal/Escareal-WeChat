@@ -168,6 +168,7 @@ private fun HideContacts.installWrapperHook() {
         return
     }
     methodSqliteWrapperRawQuery.hookBefore {
+        if (com.github.wekite.features.api.core.WeChatDatabaseGate.denied("HideContacts.wrapper")) return@hookBefore
         val sql = args.firstOrNull() as? String ?: return@hookBefore
         val rewritten = rewriteWrapperSql(sql) ?: return@hookBefore
         args[0] = rewritten

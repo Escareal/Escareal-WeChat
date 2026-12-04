@@ -1,16 +1,40 @@
-# 隐私与安全说明
+# Security Policy — Escareal WeChat
 
-## 1. 隐私承诺
-- **零数据收集**：Escareal WeChat 不包含任何遥测、埋点、崩溃上传或广告 SDK。
-- **本地存储**：所有功能开关、媒体路径与适配缓存均仅保存在本机应用私有目录中。
-- **唯一外网请求**：仅在用户主动点击「设置 → 版本与检查更新」时，向 `api.github.com` / `github.com` 发起只读 HTTPS 请求以获取 `Escareal/Escareal-WeChat` 的公开发行版本信息，不携带任何账号或设备唯一标识。
+## Supported Versions
 
-## 2. 权限与 Root 使用边界
-- 常规 Hook 功能运行在宿主进程内，不申请额外敏感权限。
-- 仅在用户主动操作「多用户实例扫描/切换」或「清除 DEX 适配缓存」时，通过模块独立组件执行受限的固定 Root 脚本，不开放通用 Root Shell 执行接口。
+| Version | Supported | Notes |
+| --- | --- | --- |
+| `1.1.x` | Yes | Current formal signed Release line (`v1.1.0+`) |
+| `< 1.1.0` | No | Legacy/debug pre-release builds; please upgrade |
 
-## 3. 安全问题与 Bug 反馈
-如发现安全漏洞、异常权限行为或严重缺陷，请通过官方交流 QQ 群 **`1127855728`** 联系管理员私下反馈（请勿公开传播利用细节），核实后会尽快修复。
+## Security Architecture & Privacy Guarantees
 
-## 4. 免责声明
-本项目仅供个人学习、界面美化与技术研究使用。使用第三方增强模块可能违反宿主软件的用户协议并带来账号限制风险，一切使用后果由使用者自行承担。
+1. **Zero Telemetry / Zero Author Servers**: Escareal WeChat does not collect analytics, crash telemetry, device fingerprints, chat logs, contacts, or WeChat credentials.
+2. **Explicit Opt-In Network Access**:
+   - The app holds only `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`.
+   - Network requests occur **only** when the user explicitly taps **"检查更新"** (Check for Updates) or confirms an in-app update download.
+   - Update checks target `https://github.com/Escareal/Escareal-WeChat` directly first (HTTPS-only), with verified HTTPS mirrors used strictly as fallback and verified against SHA-256 + signing certificate fingerprint (`UpdateManifest.kt`).
+3. **Default-Deny WeChat Database Access Gate (`WeChatDatabaseGate`)**:
+   - All direct SQLite read/write/transaction helpers (`WeDatabaseApi`) and SQLite wrapper hooks (`HideContactsSql`) enforce `WeChatDatabaseGate`.
+   - Core message anti-recall hooks are explicitly scoped (`coreMessageRead = true`).
+4. **Sanitized Logging (`WeLogger`)**:
+   - Sensitive patterns (tokens, cookies, secrets, phone numbers, chat identifiers) are redacted before logging, and file logging is opt-in and restricted to app-private storage.
+5. **Native Library & Injection Integrity**:
+   - Native libraries (`libwekit_native.so`, `libwekite_zygisk.so`) contain zero networking crates and zero remote code loading.
+   - Root module ZIP packages verify every extracted file against embedded `.sha256` sidecars during installation (`verify.sh`).
+6. **Release Signing**:
+   - Formal releases are signed with the project's 4096-bit RSA release certificate using APK Signature Scheme v2/v3/v4 (`enableV1Signing = false`). Debug-signed APKs are rejected by the release packager.
+
+## Reporting a Vulnerability
+
+Please **do not** open a public GitHub issue for security vulnerabilities.
+
+1. Use **GitHub Private Security Advisories** at `https://github.com/Escareal/Escareal-WeChat/security/advisories/new`.
+2. Include:
+   - Affected version (`versionName` / `versionCode`) and Android / Root framework version
+   - Exact file path, symbol, or reproduction steps
+   - Impact assessment and suggested remediation (if known)
+3. Response targets:
+   - Initial acknowledgement: within **72 hours**
+   - Triage & fix plan: within **7 days**
+   - Coordinated disclosure after a signed patch release is published.

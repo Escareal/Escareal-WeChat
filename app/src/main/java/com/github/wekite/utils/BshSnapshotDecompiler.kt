@@ -176,11 +176,19 @@ object BshSnapshotDecompiler {
             Collection::class.java.isAssignableFrom(type) ||
             Map::class.java.isAssignableFrom(type) ||
             type == Enum::class.java ||
-            Enum::class.java.isAssignableFrom(type) ||
-            type.name.startsWith("java.lang.invoke.") ||
-            type.name.startsWith("java.lang.constant.")
+            Enum::class.java.isAssignableFrom(type)
         ) return true
-        return type.name.startsWith("bsh.")
+        val n = type.name
+        return n.startsWith("bsh.snapshot.") ||
+            n.startsWith("bsh.BSH") ||
+            n.startsWith("bsh.JJT") ||
+            n == "bsh.SimpleNode" ||
+            n == "bsh.Node" ||
+            n == "bsh.Token" ||
+            n == "bsh.Primitive" ||
+            n == "bsh.Modifiers" ||
+            n == "bsh.Name" ||
+            n == "bsh.ParserTreeConstants"
     }
 
     // ═══════════════════════════════════════════════════════════════════════

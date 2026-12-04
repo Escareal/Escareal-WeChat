@@ -574,7 +574,7 @@ private fun ThemeSection() {
                 onCheckedChange = {
                     applyToWechat = it
                     ThemeSettings.updateApplyToWechat(it)
-                    CoroutineScope(Dispatchers.Main).launch { showToastSuspend("重启微信生效") }
+                    showToast("重启微信生效")
                 },
             )
         }
@@ -655,6 +655,7 @@ private fun ClearAndResetDialog(
     onDismiss: () -> Unit,
     onCleared: (Boolean) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     LiquidGlassConfirmModal(
         show = show,
         title = "清除配置并重置适配",
@@ -664,7 +665,7 @@ private fun ClearAndResetDialog(
         onDismiss = onDismiss,
         onConfirm = {
             onDismiss()
-            CoroutineScope(Dispatchers.IO).launch {
+            scope.launch(Dispatchers.IO) {
                 showToastSuspend("正在清除配置与适配缓存…")
                 WePrefs.default.clear()
                 val dexOk = DexCacheManager.clearAllCache()
