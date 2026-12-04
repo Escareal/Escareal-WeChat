@@ -8,15 +8,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.Keep
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -44,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -65,7 +69,6 @@ import com.composables.icons.materialsymbols.outlined.Camera
 import com.composables.icons.materialsymbols.outlined.Chat
 import com.composables.icons.materialsymbols.outlined.Dashboard
 import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
-import com.composables.icons.materialsymbols.outlined.Info
 import com.composables.icons.materialsymbols.outlined.Package_2
 import com.composables.icons.materialsymbols.outlined.Settings
 import com.composables.icons.materialsymbols.outlined.Tune
@@ -84,11 +87,11 @@ import com.github.wekite.ui.content.liquid.LiquidGlassBadge
 import com.github.wekite.ui.content.liquid.LiquidGlassFloatingDock
 import com.github.wekite.ui.content.liquid.LiquidGlassSwitch
 import com.github.wekite.ui.content.liquid.LiquidSettingsScene
+import com.github.wekite.ui.content.liquid.LiquidType
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
 import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
 import com.github.wekite.ui.content.liquid.groupedGlassSurface
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
-import com.github.wekite.ui.ios26.Ios26Typography
-import com.github.wekite.ui.ios26.LocalIos26Palette
 import com.github.wekite.ui.utils.theme.ModuleTheme
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.WeLogger
@@ -177,11 +180,12 @@ private sealed interface SettingsNavTarget {
     data object Main : SettingsNavTarget
     data class Category(val name: String) : SettingsNavTarget
     data class Section(val section: SettingsSection) : SettingsNavTarget
+    data object Search : SettingsNavTarget
     data object License : SettingsNavTarget
 }
 
 /**
- * Unified Apple iOS 26 Liquid Glass Application Shell shared identically by BOTH:
+ * Unified iOS 26 Liquid Glass Application Shell shared identically by BOTH:
  * - External standalone launcher app ([AppShellMode.EXTERNAL_HUB])
  * - Built-in WeChat Settings ([AppShellMode.IN_WECHAT])
  */
@@ -227,6 +231,7 @@ fun EscarealLiquidApp(
                             shellMode = shellMode,
                             pagerState = pagerState,
                             onOpenCategory = { push(SettingsNavTarget.Category(it)) },
+                            onOpenSearch = { push(SettingsNavTarget.Search) },
                             onOpenLicense = { push(SettingsNavTarget.License) },
                             onOpenSection = { push(SettingsNavTarget.Section(it)) },
                         )
@@ -241,6 +246,10 @@ fun EscarealLiquidApp(
                             onBack = pop,
                             onOpenLicense = { push(SettingsNavTarget.License) },
                             onOpenSection = { push(SettingsNavTarget.Section(it)) },
+                        )
+
+                        SettingsNavTarget.Search -> GlobalSearchScreen(
+                            onBack = pop,
                         )
 
                         SettingsNavTarget.License -> LicenseScreen(
@@ -262,6 +271,7 @@ private fun MainLiquidPagerScreen(
     shellMode: AppShellMode,
     pagerState: PagerState,
     onOpenCategory: (String) -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
 ) {
@@ -287,6 +297,7 @@ private fun MainLiquidPagerScreen(
                         shellMode = shellMode,
                         onOpenCategory = onOpenCategory,
                         onJumpToSettings = { scope.launch { pagerState.animateScrollToPage(2) } },
+                        onOpenSearch = onOpenSearch,
                     )
                     1 -> FeaturesPager(
                         shellMode = shellMode,
@@ -300,7 +311,7 @@ private fun MainLiquidPagerScreen(
             }
         }
 
-        // Plane 1 Apple iOS 26 Floating Liquid Glass Bottom Tab Bar + Soft Scroll Edge Effect
+        // Signature Apple iOS 26 Floating Glass Tab Dock + Detached Circular Search Orb
         LiquidGlassFloatingDock(
             modifier = Modifier.align(Alignment.BottomCenter),
             tabs = LIQUID_DOCK_TABS,
@@ -327,7 +338,7 @@ fun Modifier.groupedCardItem(index: Int, count: Int): Modifier =
     fillMaxWidth().groupedGlassSurface(index, count)
 
 // ---------------------------------------------------------------------------
-//  Shared Feature Row (Apple iOS 26 Settings InsetGrouped Row + Ios26Switch)
+//  Shared Feature Row (100% Bespoke iOS 26 Liquid Glass — Zero Miuix Controls)
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -353,7 +364,7 @@ fun FeatureRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
 
     if (item !is SwitchFeature) {
         Column(
@@ -364,14 +375,14 @@ fun FeatureRow(
         ) {
             Text(
                 text = item.name,
-                style = Ios26Typography.body,
-                color = iosPalette.labelPrimary,
+                style = LiquidType.rowTitle,
+                color = palette.textPrimary,
             )
             if (item.description.isNotBlank()) {
                 Text(
                     text = item.description,
-                    style = Ios26Typography.footnote,
-                    color = iosPalette.labelSecondary,
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
                 )
             }
         }
@@ -421,56 +432,98 @@ fun FeatureRow(
         { toggle(!checked) }
     }
 
-    val rowInteraction = remember { MutableInteractionSource() }
-    val pressed by rowInteraction.collectIsPressedAsState()
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 58.dp)
-            .background(if (pressed) iosPalette.fillTertiary else Color.Transparent)
+            .defaultMinSize(minHeight = 62.dp)
             .clickable(
-                interactionSource = rowInteraction,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = Role.Button,
                 onClick = rowClick,
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = item.name,
-                style = Ios26Typography.body,
-                color = iosPalette.labelPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (clickableItem != null || requiresRestart) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (clickableItem != null) {
-                        LiquidGlassBadge(
-                            text = "可配置",
-                            accent = iosPalette.accent,
-                            dark = iosPalette.dark,
-                        )
-                    }
-                    if (requiresRestart) {
-                        Text(
-                            text = "需重启微信生效",
-                            style = Ios26Typography.caption2,
-                            color = iosPalette.labelSecondary,
-                        )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = item.name,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = LiquidType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (clickableItem != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.accentSoft)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Outlined.Settings,
+                                contentDescription = "可配置功能",
+                                modifier = Modifier.size(12.dp),
+                                tint = palette.accent,
+                            )
+                            Text(
+                                text = "配置",
+                                style = LiquidType.micro,
+                                fontSize = 10.sp,
+                                color = palette.accent,
+                            )
+                        }
                     }
                 }
+
+                // Tactile circular Liquid Glass help trigger
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (showHelp) palette.accentSoft else palette.recessedWell)
+                        .border(
+                            width = 0.9.dp,
+                            color = if (showHelp) palette.accent.copy(alpha = 0.55f) else palette.recessedBorder,
+                            shape = CircleShape,
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = { showHelp = !showHelp },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (showHelp) palette.accent else palette.textSecondary,
+                    )
+                }
+            }
+
+            if (requiresRestart) {
+                LiquidGlassBadge(
+                    text = "需重启微信",
+                    accent = palette.accent,
+                    dark = palette.isDark,
+                )
             }
 
             if (riskWarning != null) {
@@ -479,8 +532,9 @@ fun FeatureRow(
                         .fillMaxWidth()
                         .padding(top = 2.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(iosPalette.orange.copy(alpha = if (iosPalette.dark) 0.18f else 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .background(palette.warning.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                        .border(0.75.dp, palette.warning.copy(alpha = if (palette.isDark) 0.34f else 0.22f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -489,14 +543,14 @@ fun FeatureRow(
                             .padding(top = 5.dp)
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(iosPalette.orange),
+                            .background(palette.warning),
                     )
                     Text(
                         text = riskWarning,
-                        fontSize = 12.sp,
-                        lineHeight = 16.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = iosPalette.labelPrimary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -506,39 +560,19 @@ fun FeatureRow(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(iosPalette.fillQuaternary)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.recessedWell)
+                        .border(0.75.dp, palette.recessedBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     Text(
                         text = helpSummary,
-                        style = Ios26Typography.footnote,
-                        color = iosPalette.labelSecondary,
+                        style = LiquidType.rowBody,
+                        color = palette.textSecondary,
                     )
                 }
             }
-        }
-
-        // Apple iOS Settings blue info circle accessory button (replaces old bordered '?')
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = { showHelp = !showHelp },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = MaterialSymbols.Outlined.Info,
-                contentDescription = "查看「${item.name}」说明",
-                modifier = Modifier.size(21.dp),
-                tint = if (showHelp) iosPalette.accent else iosPalette.labelTertiary,
-            )
         }
 
         if (clickableItem == null || !clickableItem.noSwitchWidget) {

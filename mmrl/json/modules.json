@@ -2,19 +2,19 @@
     "name":  "Escareal WeChat Official Repository",
     "metadata":  {
                      "version":  1,
-                     "timestamp":  1796384233
+                     "timestamp":  1796387104
                  },
     "modules":  [
                     {
                         "id":  "escareal_wechat",
                         "name":  "Escareal WeChat",
-                        "version":  "v1.1.0",
-                        "versionCode":  8,
+                        "version":  "v1.1.1",
+                        "versionCode":  9,
                         "author":  "Escareal",
                         "description":  "开源微信增强模块 — iOS 26 液态玻璃原生 UI · 本地配置 · 适配 Magisk / KernelSU / KernelSU Next / APatch / SukiSU (Zygisk) 与多用户分身独立管理。",
                         "track":  {
                                       "type":  "online_zip",
-                                      "added":  1796384233,
+                                      "added":  1796387104,
                                       "license":  "GPL-3.0",
                                       "homepage":  "https://github.com/Escareal/Escareal-WeChat",
                                       "source":  "https://github.com/Escareal/Escareal-WeChat",
@@ -25,12 +25,12 @@
                                   },
                         "versions":  [
                                          {
-                                             "timestamp":  1796384233,
-                                             "version":  "v1.1.0",
-                                             "versionCode":  8,
-                                             "zipUrl":  "https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.0/Escareal-WeChat-1.1.0-zygisk.zip",
+                                             "timestamp":  1796387104,
+                                             "version":  "v1.1.1",
+                                             "versionCode":  9,
+                                             "zipUrl":  "https://github.com/Escareal/Escareal-WeChat/releases/download/v1.1.1/Escareal-WeChat-1.1.1-zygisk.zip",
                                              "changelog":  "https://raw.githubusercontent.com/Escareal/Escareal-WeChat/main/CHANGELOG.md",
-                                             "size":  14099736
+                                             "size":  14263527
                                          }
                                      ]
                     }

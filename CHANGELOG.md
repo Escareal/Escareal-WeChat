@@ -2,6 +2,21 @@
 
 All notable changes to **Escareal WeChat** (`dev.escareal.wechat` / `escareal_wechat`) are documented in this file.
 
+## [1.1.1] - 2026-12-04 (`versionCode 9`) — Immutable Signed Release
+
+### Visual & UX
+- Restored the previous high-clarity **Liquid Glass** UI (`72cedc26` crystal glass rim, recall capsule, chat top/bottom glass) across the management app, in-WeChat settings, and feature dialogs, while retaining the original redesigned **DEX Cache Update** dialog (`DexResolver.kt`).
+- Retained all 14 `v1.1.0` security hardening fixes, Android 15–17 compatibility fixes, 16KB ELF alignment, and untouched Zygisk/native hiding mechanisms.
+- Added `module.yaml` (`license: GPL-3.0`) and published as an **Immutable GitHub Release** for official **KernelSU Developer Portal (`modules.kernelsu.org`)** indexing.
+
+### Release Checksums & Signing Certificate (`v1.1.1`)
+- **Standalone Release APK**: `Escareal-WeChat-1.1.1-standard-release.apk` (`13,882,811` bytes)
+  - SHA-256: `0434abef5cf443d17694b35370c5fc11a7e5e626c984b2824329af5c346a53bd`
+- **Unified Root Module ZIP**: `Escareal-WeChat-1.1.1-zygisk.zip` (`14,263,527` bytes)
+  - SHA-256: `59d48c842a785a75582946fc7904910b40e5a8470dc384a2ef6994bed3a036a2`
+- **APK Signing Certificate SHA-256 Fingerprint** (`CN=Escareal`, RSA 4096-bit, APK Signature Scheme v3):
+  - `268174fb57fa379281e0c13efd87033b3a2bdc4d39bb1f38da700f20ae53854b`
+
 ## [1.1.0] - 2026-12-04 (`versionCode 8`) — Formal Signed Release
 
 ### Visual & UX

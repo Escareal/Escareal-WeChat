@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Block
 import com.composables.icons.materialsymbols.outlined.Build_circle
@@ -50,6 +56,7 @@ import com.composables.icons.materialsymbols.outlined.Label
 import com.composables.icons.materialsymbols.outlined.License
 import com.composables.icons.materialsymbols.outlined.Notifications
 import com.composables.icons.materialsymbols.outlined.Palette
+import com.composables.icons.materialsymbols.outlined.Search
 import com.composables.icons.materialsymbols.outlined.Style
 import com.composables.icons.materialsymbols.outlined.Sync
 import com.composables.icons.materialsymbols.outlined.Wallpaper
@@ -67,19 +74,18 @@ import com.github.wekite.ui.content.liquid.GlassDivider
 import com.github.wekite.ui.content.liquid.LiquidButtonStyle
 import com.github.wekite.ui.content.liquid.LiquidGlassBadge
 import com.github.wekite.ui.content.liquid.LiquidGlassButton
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.content.liquid.LiquidGlassConfirmModal
 import com.github.wekite.ui.content.liquid.LiquidGlassModal
 import com.github.wekite.ui.content.liquid.LiquidGlassOptionSheet
+import com.github.wekite.ui.content.liquid.LiquidGlassRow
 import com.github.wekite.ui.content.liquid.LiquidGlassScaffold
+import com.github.wekite.ui.content.liquid.LiquidGlassSearchBar
 import com.github.wekite.ui.content.liquid.LiquidGlassSectionHeader
-import com.github.wekite.ui.ios26.Ios26GroupedCard
-import com.github.wekite.ui.ios26.Ios26HairlineDivider
-import com.github.wekite.ui.ios26.Ios26ListRow
-import com.github.wekite.ui.ios26.Ios26SegmentedControl
-import com.github.wekite.ui.ios26.Ios26Spacing
-import com.github.wekite.ui.ios26.Ios26SwitchRow
-import com.github.wekite.ui.ios26.Ios26Typography
-import com.github.wekite.ui.ios26.LocalIos26Palette
+import com.github.wekite.ui.content.liquid.LiquidGlassSegmentedControl
+import com.github.wekite.ui.content.liquid.LiquidGlassSwitchRow
+import com.github.wekite.ui.content.liquid.LiquidType
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
 import com.github.wekite.ui.utils.theme.AppColorSpec
 import com.github.wekite.ui.utils.theme.AppPaletteStyle
 import com.github.wekite.ui.utils.theme.AppThemeMode
@@ -98,7 +104,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ColorPicker
 
 // ---------------------------------------------------------------------------
-//  Tab 3 — Settings (Authentic Apple iOS 26 Settings InsetGrouped Layout)
+//  Tab 3 — Settings (100% Bespoke iOS 26 Liquid Glass)
 // ---------------------------------------------------------------------------
 
 enum class SettingsSection(val title: String, val summary: String, val icon: ImageVector) {
@@ -115,7 +121,7 @@ fun SettingsPager(
     onOpenSection: ((SettingsSection) -> Unit)? = null,
 ) {
     val context = LocalComponentActivity.current
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
 
     var showClearAndResetConfirm by remember { mutableStateOf(false) }
     var restartAfterClearDexOk by remember { mutableStateOf<Boolean?>(null) }
@@ -144,7 +150,7 @@ fun SettingsPager(
         }
         if (feature != null) {
             item(key = "section_feature") {
-                Ios26GroupedCard {
+                LiquidGlassCard {
                     FeatureEntryRow(
                         item = feature,
                         checked = featureChecked(feature),
@@ -156,8 +162,8 @@ fun SettingsPager(
 
         if (section == null || section == SettingsSection.Appearance) {
             item(key = "settings_appearance") {
-                LiquidGlassSectionHeader(title = "外观与材质")
-                Ios26GroupedCard {
+                LiquidGlassSectionHeader(title = "外观与液态玻璃")
+                LiquidGlassCard {
                     ThemeSection()
                 }
             }
@@ -166,21 +172,21 @@ fun SettingsPager(
         if (section == null) {
             item(key = "settings_privacy") {
                 LiquidGlassSectionHeader(title = "数据访问保护")
-                Ios26GroupedCard {
+                LiquidGlassCard {
                     PrefSwitch(
                         key = Preferences.ALLOW_WECHAT_DB_ACCESS,
                         title = "允许微信数据库访问",
-                        summary = "默认关闭。开启后高级功能可读取/修改本机当前用户数据库；改动需重启微信。",
+                        summary = "默认关闭。开启后部分高级功能可直接读取/修改当前微信用户数据库；仅本地生效，改动需重启微信。",
                         icon = MaterialSymbols.Outlined.Block,
-                        iconBg = iosPalette.orange,
+                        iconAccent = palette.warning,
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
                     PrefSwitch(
                         key = Preferences.ALLOW_CORE_MESSAGE_ACCESS,
                         title = "允许核心消息读取",
-                        summary = "默认开启。供防撤回、朋友圈防撤回和免打扰读取本机消息。",
+                        summary = "默认开启。供防撤回、朋友圈防撤回和群聊免打扰等功能读取当前微信用户消息；仅本地生效。",
                         icon = MaterialSymbols.Outlined.Sync,
-                        iconBg = iosPalette.green,
+                        iconAccent = palette.success,
                         default = true,
                     )
                 }
@@ -190,37 +196,36 @@ fun SettingsPager(
         if (section == null) {
             item(key = "settings_debug") {
                 LiquidGlassSectionHeader(title = "调试与重置")
-                Ios26GroupedCard {
+                LiquidGlassCard {
                     PrefSwitch(
                         key = Preferences.VERBOSE_LOG,
                         title = "详细日志",
                         summary = "仅用于本地故障定位；保持关闭以减少写盘",
                         icon = MaterialSymbols.Outlined.Frame_bug,
-                        iconBg = iosPalette.indigo,
+                        iconAccent = palette.accent,
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
                     PrefSwitch(
                         key = Preferences.SHOW_STARTUP_TOAST,
                         title = "显示加载完成提示",
                         summary = "全部功能加载完成后显示 Toast 提示",
                         icon = MaterialSymbols.Outlined.Notifications,
-                        iconBg = iosPalette.blue,
+                        iconAccent = palette.accent,
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
                     PrefSwitch(
                         key = Preferences.NO_DEX_RESOLVE,
                         title = "禁用版本适配",
                         summary = "不弹出 DEX 查找对话框，未适配功能将不会被加载",
                         icon = MaterialSymbols.Outlined.Block,
-                        iconBg = iosPalette.orange,
+                        iconAccent = palette.warning,
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                    Ios26ListRow(
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+                    LiquidGlassRow(
                         title = "清除配置并重置适配",
-                        subtitle = "清空模块配置与 DEX 缓存，完成后可重启微信",
+                        summary = "一键清空模块配置和 DEX 适配缓存，完成后可一键重启微信",
                         icon = MaterialSymbols.Outlined.Delete_forever,
-                        iconBg = iosPalette.red,
-                        destructive = true,
+                        iconAccent = palette.danger,
                         showChevron = true,
                         onClick = { showClearAndResetConfirm = true },
                     )
@@ -231,14 +236,14 @@ fun SettingsPager(
         if (section == null || section == SettingsSection.About) {
             item(key = "settings_about") {
                 LiquidGlassSectionHeader(title = "关于与更新")
-                Ios26GroupedCard {
+                LiquidGlassCard {
                     MergedVersionUpdateRow(context)
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                    Ios26ListRow(
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+                    LiquidGlassRow(
                         title = "官方交流 QQ 群",
-                        subtitle = "${FeatureUiMetadata.OFFICIAL_QQ_GROUP}（点击复制群号）",
+                        summary = "${FeatureUiMetadata.OFFICIAL_QQ_GROUP}（点击复制群号）",
                         icon = MaterialSymbols.Outlined.Group,
-                        iconBg = iosPalette.cyan,
+                        iconAccent = palette.accent,
                         showChevron = true,
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -248,19 +253,19 @@ fun SettingsPager(
                             showToast(context, "已复制官方 QQ 群号：${FeatureUiMetadata.OFFICIAL_QQ_GROUP}")
                         },
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                    Ios26ListRow(
-                        title = "构建时间",
-                        subtitle = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true),
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+                    LiquidGlassRow(
+                        title = "构建提交时间",
+                        summary = formatEpoch(BuildConfig.BUILD_TIMESTAMP, true),
                         icon = MaterialSymbols.Outlined.Build_circle,
-                        iconBg = Color(0xFF8E8E93),
+                        iconAccent = palette.textSecondary,
                     )
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                    Ios26ListRow(
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+                    LiquidGlassRow(
                         title = "开放源代码许可",
-                        subtitle = "第三方开源库与 GPL-3.0 协议",
+                        summary = "本项目使用的第三方开源库与许可协议",
                         icon = MaterialSymbols.Outlined.License,
-                        iconBg = iosPalette.purple,
+                        iconAccent = palette.accent,
                         showChevron = true,
                         onClick = onOpenLicense,
                     )
@@ -271,7 +276,7 @@ fun SettingsPager(
 }
 
 // ---------------------------------------------------------------------------
-//  Merged Version + Direct GitHub Releases Update (iOS 26 Glass Alert)
+//  Merged Version + In-Place GitHub Releases Update (Liquid Glass Modal)
 // ---------------------------------------------------------------------------
 
 private sealed interface UpdateUiState {
@@ -284,7 +289,7 @@ private sealed interface UpdateUiState {
 
 @Composable
 private fun MergedVersionUpdateRow(context: ComponentActivity) {
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -323,7 +328,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                     is UpdateUiState.Available -> showUpdateDialog = true
                     UpdateUiState.NoUpdate -> {
                         showUpdateDialog = false
-                        showToast(context, "当前已是最新版本 ${BuildConfig.VERSION_NAME}")
+                        showToast(context, "当前已是最新版本 (${BuildConfig.VERSION_NAME})")
                     }
                     is UpdateUiState.Error -> showUpdateDialog = true
                     else -> Unit
@@ -333,18 +338,18 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     }
 
     val statusSuffix = when (val s = state) {
-        UpdateUiState.Idle -> "点击检查 GitHub 最新版本"
+        UpdateUiState.Idle -> "点击检查更新"
         UpdateUiState.Checking -> "正在检查更新…"
         UpdateUiState.NoUpdate -> "已是最新版本"
-        is UpdateUiState.Available -> "发现新版本 ${s.info.manifest.versionName} · 前往 GitHub"
+        is UpdateUiState.Available -> "发现新版本 ${s.info.manifest.versionName} · 前往 GitHub 下载"
         is UpdateUiState.Error -> "检查失败，点击重试或前往 GitHub"
     }
 
-    Ios26ListRow(
+    LiquidGlassRow(
         title = "版本 ${BuildConfig.VERSION_NAME}",
-        subtitle = statusSuffix,
+        summary = statusSuffix,
         icon = MaterialSymbols.Outlined.Label,
-        iconBg = iosPalette.blue,
+        iconAccent = palette.accent,
         showChevron = true,
         onClick = {
             when (state) {
@@ -372,21 +377,22 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
         when (val s = state) {
             UpdateUiState.Checking -> {
                 Text(
-                    text = "正在检测网络环境并查询 GitHub 最新发行版…",
-                    style = Ios26Typography.callout,
-                    color = iosPalette.labelSecondary,
+                    text = "正在自动检测网络环境并查询最新版本（国内自动优先加速线路）…",
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
                 )
             }
             is UpdateUiState.Available -> {
                 Text(
-                    text = "发现新版本 v${s.info.manifest.versionName}",
-                    style = Ios26Typography.headline,
-                    color = iosPalette.labelPrimary,
+                    text = "发现新版本：v${s.info.manifest.versionName}（${s.info.manifest.publishedAt.ifBlank { "最新发行版" }}）",
+                    style = LiquidType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
                 )
                 Text(
                     text = s.info.manifest.releaseNotes.ifBlank { "修复已知问题并优化体验。" },
-                    style = Ios26Typography.callout,
-                    color = iosPalette.labelSecondary,
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -399,7 +405,7 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
                         modifier = Modifier.weight(1f),
                     )
                     LiquidGlassButton(
-                        text = "前往 GitHub",
+                        text = "前往 GitHub 下载",
                         onClick = { openGitHubRepo(s.info.releaseUrl) },
                         style = LiquidButtonStyle.PRIMARY,
                         modifier = Modifier.weight(1f),
@@ -409,8 +415,8 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
             is UpdateUiState.Error -> {
                 Text(
                     text = s.message,
-                    style = Ios26Typography.callout,
-                    color = iosPalette.red,
+                    style = LiquidType.rowBody,
+                    color = palette.danger,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -436,12 +442,12 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
 }
 
 // ---------------------------------------------------------------------------
-//  Appearance Section (Flat iOS 26 Segmented Control + Partial Sheets)
+//  Appearance Section (Liquid Glass Segmented Control + Option Sheets + Color Picker)
 // ---------------------------------------------------------------------------
 
 @Composable
 private fun ThemeSection() {
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
     var showPaletteSheet by remember { mutableStateOf(false) }
     var showSpecSheet by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
@@ -454,24 +460,24 @@ private fun ThemeSection() {
     ) {
         Text(
             text = "主题模式",
-            style = Ios26Typography.body,
-            color = iosPalette.labelPrimary,
+            style = LiquidType.rowTitle,
+            color = palette.textPrimary,
         )
-        Ios26SegmentedControl(
+        LiquidGlassSegmentedControl(
             options = AppThemeMode.entries.map { it.displayName },
             selectedIndex = AppThemeMode.entries.indexOf(ThemeSettings.themeMode).coerceAtLeast(0),
             onSelect = { ThemeSettings.updateThemeMode(AppThemeMode.entries[it]) },
         )
     }
 
-    Ios26HairlineDivider(startInset = 16.dp)
+    GlassDivider(horizontalPadding = 16.dp)
 
     var customColor by remember { mutableStateOf(ThemeSettings.customColor) }
-    Ios26SwitchRow(
+    LiquidGlassSwitchRow(
         title = "自定义强调色",
-        subtitle = "替代默认 iOS 26 蓝 (#0088FF)",
+        summary = "使用调色板生成专属玻璃光晕，替代默认冰蓝",
         icon = MaterialSymbols.Outlined.Palette,
-        iconBg = iosPalette.pink,
+        iconAccent = palette.accent,
         checked = customColor,
         onCheckedChange = {
             customColor = it
@@ -509,13 +515,13 @@ private fun ThemeSection() {
 
     AnimatedVisibility(visible = customColor) {
         Column {
-            Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
+            GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
             var dynamicWallpaper by remember { mutableStateOf(ThemeSettings.dynamicWallpaper) }
-            Ios26SwitchRow(
+            LiquidGlassSwitchRow(
                 title = "动态壁纸取色",
-                subtitle = "跟随系统壁纸强调色（Android 12+）",
+                summary = "跟随系统壁纸强调色生成玻璃色散光晕（Android 12+）",
                 icon = MaterialSymbols.Outlined.Wallpaper,
-                iconBg = iosPalette.teal,
+                iconAccent = palette.accent,
                 checked = dynamicWallpaper,
                 onCheckedChange = {
                     dynamicWallpaper = it
@@ -524,12 +530,12 @@ private fun ThemeSection() {
             )
             AnimatedVisibility(visible = !dynamicWallpaper) {
                 Column {
-                    Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                    Ios26ListRow(
+                    GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+                    LiquidGlassRow(
                         title = "种子颜色",
-                        subtitle = "点击选择专属配色",
+                        summary = "点击自定义专属配色种子",
                         icon = MaterialSymbols.Outlined.Colorize,
-                        iconBg = Color(ThemeSettings.seedColor),
+                        iconAccent = Color(ThemeSettings.seedColor),
                         showChevron = true,
                         onClick = { showColorPicker = true },
                         trailing = {
@@ -537,39 +543,40 @@ private fun ThemeSection() {
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(Color(ThemeSettings.seedColor)),
+                                    .background(Color(ThemeSettings.seedColor))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.78f), CircleShape),
                             )
                         },
                     )
                 }
             }
-            Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-            Ios26ListRow(
+            GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+            LiquidGlassRow(
                 title = "调色板样式",
                 icon = MaterialSymbols.Outlined.Style,
-                iconBg = iosPalette.indigo,
+                iconAccent = palette.accent,
                 trailingText = ThemeSettings.paletteStyle.displayName,
                 showChevron = true,
                 onClick = { showPaletteSheet = true },
             )
-            Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-            Ios26ListRow(
+            GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
+            LiquidGlassRow(
                 title = "颜色规格",
-                subtitle = if (!spec2025Supported) "当前样式仅支持 Material 3 (2021)" else null,
+                summary = if (!spec2025Supported) "当前样式仅支持 Material 3 (2021)" else null,
                 icon = MaterialSymbols.Outlined.Contrast,
-                iconBg = iosPalette.blue,
+                iconAccent = palette.accent,
                 trailingText = ThemeSettings.effectiveColorSpec.displayName,
                 enabled = spec2025Supported,
                 showChevron = spec2025Supported,
                 onClick = { if (spec2025Supported) showSpecSheet = true },
             )
-            Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
+            GlassDivider(startPadding = 64.dp, endPadding = 16.dp)
             var applyToWechat by remember { mutableStateOf(ThemeSettings.applyToWechat) }
-            Ios26SwitchRow(
+            LiquidGlassSwitchRow(
                 title = "同时对微信生效",
-                subtitle = "应用到微信原生控件（重启微信生效）",
+                summary = "将自定义配色应用到微信原生控件（重启微信生效）",
                 icon = MaterialSymbols.Outlined.Sync,
-                iconBg = iosPalette.green,
+                iconAccent = palette.success,
                 checked = applyToWechat,
                 onCheckedChange = {
                     applyToWechat = it
@@ -588,7 +595,7 @@ private fun SeedColorPickerDialog(show: Boolean, onDismiss: () -> Unit) {
     LiquidGlassModal(
         show = show,
         title = "自定义种子颜色",
-        subtitle = "实时预览并生成专属调色板",
+        subtitle = "实时预览并生成专属液态玻璃调色板",
         onDismissRequest = onDismiss,
     ) {
         ColorPicker(
@@ -631,16 +638,16 @@ private fun PrefSwitch(
     title: String,
     summary: String,
     icon: ImageVector,
-    iconBg: Color,
+    iconAccent: Color = LocalLiquidPalette.current.accent,
     default: Boolean = false,
 ) {
     val revision = SettingsFeatureToggleBus.revision
     var checked by remember(key, default, revision) { mutableStateOf(WePrefs.getBoolOrDef(key, default)) }
-    Ios26SwitchRow(
+    LiquidGlassSwitchRow(
         title = title,
-        subtitle = summary,
+        summary = summary,
         icon = icon,
-        iconBg = iconBg,
+        iconAccent = iconAccent,
         checked = checked,
         onCheckedChange = {
             checked = it
@@ -705,7 +712,7 @@ private fun RestartWeChatPromptDialog(
 }
 
 // ---------------------------------------------------------------------------
-//  Open-Source License Screen (Clean InsetGrouped List — Zero Search Bar)
+//  Open-Source License Screen (100% Liquid Glass)
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -719,18 +726,45 @@ fun LicenseScreen(onBack: () -> Unit) {
         Libs.Builder().withJson(json).build().libraries
     }
 
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString().trim()
+    val filtered = remember(query, libraries) {
+        if (query.isBlank()) libraries
+        else libraries.filter { lib ->
+            lib.name.contains(query, ignoreCase = true) ||
+                lib.developers.any { it.name?.contains(query, ignoreCase = true) == true } ||
+                lib.description?.contains(query, ignoreCase = true) == true
+        }
+    }
+
     LiquidGlassScaffold(
         title = "开放源代码许可",
-        subtitle = "共 ${libraries.size} 个第三方开源组件",
+        subtitle = if (query.isBlank()) "共 ${libraries.size} 个第三方开源组件" else "匹配 ${filtered.size} / ${libraries.size} 个组件",
         onBack = onBack,
         bottomInset = bottomInset,
     ) {
-        itemsIndexed(libraries, key = { _, it -> it.uniqueId }) { index, library ->
-            Column(modifier = Modifier.groupedCardItem(index, libraries.size)) {
-                LibraryRow(library)
-                if (index < libraries.lastIndex) {
-                    GlassDivider(startPadding = 16.dp, endPadding = 0.dp)
-                }
+        item(key = "license_search") {
+            LiquidGlassSearchBar(
+                state = queryState,
+                placeholder = "搜索开源库名称或作者",
+                onClear = { queryState.clearText() },
+            )
+            Spacer(Modifier.height(14.dp))
+        }
+
+        if (filtered.isEmpty()) {
+            item(key = "license_empty") {
+                EmptyStateGlassCard(
+                    icon = MaterialSymbols.Outlined.Search,
+                    title = "未找到与「$query」匹配的开源库",
+                    subtitle = "尝试更换关键词，或清除搜索查看全部依赖许可。",
+                    actionLabel = "清除搜索",
+                    onAction = { queryState.clearText() },
+                )
+            }
+        } else {
+            items(filtered, key = { it.uniqueId }) { library ->
+                LibraryRow(library, modifier = Modifier.padding(bottom = 12.dp))
             }
         }
     }
@@ -738,65 +772,66 @@ fun LicenseScreen(onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryRow(library: Library) {
-    val iosPalette = LocalIos26Palette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = library.name,
-                style = Ios26Typography.bodyEmphasized,
-                color = iosPalette.labelPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            library.artifactVersion?.let { version ->
-                Spacer(Modifier.width(8.dp))
+private fun LibraryRow(library: Library, modifier: Modifier = Modifier) {
+    val palette = LocalLiquidPalette.current
+    LiquidGlassCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = version,
-                    style = Ios26Typography.footnote,
-                    color = iosPalette.labelTertiary,
+                    text = library.name,
+                    style = LiquidType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                library.artifactVersion?.let { version ->
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = version,
+                        style = LiquidType.caption,
+                        color = palette.textTertiary,
+                    )
+                }
+            }
+
+            val author = library.developers.firstOrNull()?.name ?: library.organization?.name
+            if (!author.isNullOrBlank()) {
+                Text(
+                    text = author,
+                    style = LiquidType.caption,
+                    color = palette.accent,
                 )
             }
-        }
 
-        val author = library.developers.firstOrNull()?.name ?: library.organization?.name
-        if (!author.isNullOrBlank()) {
-            Text(
-                text = author,
-                style = Ios26Typography.footnote,
-                color = iosPalette.accent,
-            )
-        }
+            library.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                Text(
+                    text = desc,
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
 
-        library.description?.takeIf { it.isNotBlank() }?.let { desc ->
-            Text(
-                text = desc,
-                style = Ios26Typography.footnote,
-                color = iosPalette.labelSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-
-        if (library.licenses.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                library.licenses.forEach { license ->
-                    LiquidGlassBadge(
-                        text = license.name,
-                        accent = iosPalette.accent,
-                        dark = iosPalette.dark,
-                    )
+            if (library.licenses.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    library.licenses.forEach { license ->
+                        LiquidGlassBadge(
+                            text = license.name,
+                            accent = palette.accent,
+                            dark = palette.isDark,
+                        )
+                    }
                 }
             }
         }

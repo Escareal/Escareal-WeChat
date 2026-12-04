@@ -3,24 +3,28 @@ package com.github.wekite.activity.settings
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,24 +34,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Auto_awesome
+import com.composables.icons.materialsymbols.outlined.Brightness_medium
 import com.composables.icons.materialsymbols.outlined.Checklist
+import com.composables.icons.materialsymbols.outlined.Chevron_right
 import com.composables.icons.materialsymbols.outlined.Dark_mode
 import com.composables.icons.materialsymbols.outlined.Devices
 import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
 import com.composables.icons.materialsymbols.outlined.Light_mode
 import com.composables.icons.materialsymbols.outlined.Open_in_new
-import com.composables.icons.materialsymbols.outlined.Palette
 import com.composables.icons.materialsymbols.outlined.Refresh
+import com.composables.icons.materialsymbols.outlined.Tune
 import com.github.wekite.BuildConfig
 import com.github.wekite.R
 import com.github.wekite.constants.PackageNames
@@ -57,21 +64,22 @@ import com.github.wekite.loader.target.InstanceControl
 import com.github.wekite.loader.target.InstanceRuntime
 import com.github.wekite.loader.target.WeChatTargets
 import com.github.wekite.preferences.WePrefs
+import com.github.wekite.ui.content.liquid.GlassDivider
+import com.github.wekite.ui.content.liquid.GlassTier
+import com.github.wekite.ui.content.liquid.LiquidButtonStyle
+import com.github.wekite.ui.content.liquid.LiquidGlassBadge
+import com.github.wekite.ui.content.liquid.LiquidGlassButton
+import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.content.liquid.LiquidGlassConfirmModal
+import com.github.wekite.ui.content.liquid.LiquidGlassIconWell
+import com.github.wekite.ui.content.liquid.LiquidGlassOrbButton
 import com.github.wekite.ui.content.liquid.LiquidGlassScaffold
 import com.github.wekite.ui.content.liquid.LiquidGlassSectionHeader
-import com.github.wekite.ui.ios26.Ios26GlassFusedCluster
-import com.github.wekite.ui.ios26.Ios26GlassOrbButton
-import com.github.wekite.ui.ios26.Ios26GlassPillButton
-import com.github.wekite.ui.ios26.Ios26GlassVariant
-import com.github.wekite.ui.ios26.Ios26GroupedCard
-import com.github.wekite.ui.ios26.Ios26HairlineDivider
-import com.github.wekite.ui.ios26.Ios26ListRow
-import com.github.wekite.ui.ios26.Ios26SegmentedControl
-import com.github.wekite.ui.ios26.Ios26Spacing
-import com.github.wekite.ui.ios26.Ios26SwitchRow
-import com.github.wekite.ui.ios26.Ios26Typography
-import com.github.wekite.ui.ios26.LocalIos26Palette
+import com.github.wekite.ui.content.liquid.LiquidGlassSegmentedControl
+import com.github.wekite.ui.content.liquid.LiquidGlassSwitch
+import com.github.wekite.ui.content.liquid.LiquidGlassSwitchRow
+import com.github.wekite.ui.content.liquid.LiquidType
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
 import com.github.wekite.ui.utils.theme.AppThemeMode
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.android.showToast
@@ -94,23 +102,15 @@ enum class AppShellMode {
     EXTERNAL_HUB,
 }
 
-/**
- * Ground-up Apple iOS 26 Home / Overview Screen (shared by External Hub & In-WeChat Settings).
- *
- * Strictly separates:
- * - Plane 0 (Content): Solid `#FFFFFF` / `#1C1C1E` InsetGrouped cards with `30×30dp` `r=7dp`
- *   system-colored icon badges, `0.5dp` hairline dividers, flat `Ios26SegmentedControl`, and `Ios26Switch`.
- * - Plane 1 (Floating Controls): Top `Ios26GlassOrbButton` / `Ios26GlassFusedCluster` (real liquid-fusing
- *   AGSL glass!), collapsing title pill, soft scroll edge blur, and ONE single `Tinted` `#0088FF` CTA.
- */
 @Composable
 internal fun OverviewPager(
     shellMode: AppShellMode,
     onOpenCategory: (String) -> Unit,
     onJumpToSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     val activity = LocalComponentActivity.current
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
     val revision = SettingsFeatureToggleBus.revision
     val bottomInset = contentBottomInset(hasFloatingBar = true)
     var showRestartConfirm by remember { mutableStateOf(false) }
@@ -131,7 +131,6 @@ internal fun OverviewPager(
     val activeBeautifyCount = remember(revision, beautifySuiteFeatures) {
         beautifySuiteFeatures.count(::isFeatureCurrentlyEnabled)
     }
-    val beautifyTotal = beautifySuiteFeatures.size.coerceAtLeast(LIQUID_BEAUTIFY_SUITE_NAMES.size)
     val beautifySuiteOn = beautifySuiteFeatures.isNotEmpty() && activeBeautifyCount == beautifySuiteFeatures.size
 
     LiquidGlassConfirmModal(
@@ -150,46 +149,37 @@ internal fun OverviewPager(
     LiquidGlassScaffold(
         title = "Escareal",
         subtitle = if (shellMode == AppShellMode.EXTERNAL_HUB) {
-            "微信模块化控制中心 · v${BuildConfig.VERSION_NAME}"
+            "iOS 26 液态玻璃控制中心 · v${BuildConfig.VERSION_NAME}"
         } else {
-            "微信内置控制中心 · v${BuildConfig.VERSION_NAME}"
+            "微信内液态玻璃控制中心 · v${BuildConfig.VERSION_NAME}"
         },
         bottomInset = bottomInset,
         trailingActions = { backdrop ->
-            val themeIcon = if (iosPalette.dark) MaterialSymbols.Outlined.Light_mode else MaterialSymbols.Outlined.Dark_mode
-            val themeDesc = if (iosPalette.dark) "切换到浅色模式" else "切换到深色模式"
-            val toggleTheme = {
-                ThemeSettings.updateThemeMode(if (iosPalette.dark) AppThemeMode.LIGHT else AppThemeMode.DARK)
-            }
-
+            LiquidGlassOrbButton(
+                icon = if (palette.isDark) MaterialSymbols.Outlined.Light_mode else MaterialSymbols.Outlined.Dark_mode,
+                contentDescription = if (palette.isDark) "切换到浅色模式" else "切换到深色模式",
+                backdrop = backdrop,
+                onClick = {
+                    val next = if (palette.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+                    ThemeSettings.updateThemeMode(next)
+                },
+            )
             if (shellMode == AppShellMode.IN_WECHAT) {
-                // Real iOS 26 GlassGroup: two 44dp floating glass orbs fusing via Quilez smin!
-                Ios26GlassFusedCluster(
-                    icons = listOf(
-                        themeIcon to themeDesc,
-                        MaterialSymbols.Outlined.Refresh to "重启微信",
-                    ),
-                    onItemClick = { idx ->
-                        if (idx == 0) toggleTheme() else showRestartConfirm = true
-                    },
+                LiquidGlassOrbButton(
+                    icon = MaterialSymbols.Outlined.Refresh,
+                    contentDescription = "重启微信",
                     backdrop = backdrop,
-                )
-            } else {
-                Ios26GlassOrbButton(
-                    icon = themeIcon,
-                    contentDescription = themeDesc,
-                    onClick = toggleTheme,
-                    backdrop = backdrop,
+                    onClick = { showRestartConfirm = true },
                 )
             }
         },
     ) {
-        // 1. Top Apple Profile / Product Hero InsetGrouped Card
+        // 1. Hero Card: Live WeChat Account (inside WeChat) OR External Module Hub Card
         item(key = "overview_hero") {
             if (shellMode == AppShellMode.IN_WECHAT) {
                 AccountGlassCard(showInstanceToggle = true)
             } else {
-                ExternalHubProfileCard(
+                ExternalHubHeroCard(
                     enabledCount = enabledCount,
                     totalCount = allSwitchFeatures.size,
                     onOpenWeChat = {
@@ -206,185 +196,195 @@ internal fun OverviewPager(
             }
         }
 
-        // 2. Quick Controls Grouped Card (Beautify Suite + Beautify Details + Enabled Features)
-        item(key = "overview_quick_controls") {
-            LiquidGlassSectionHeader(title = "快捷控制")
-            Ios26GroupedCard {
-                Ios26SwitchRow(
-                    title = "液态玻璃美化套装",
-                    subtitle = "底栏、悬浮顶栏与输入框 · 已激活 $activeBeautifyCount/$beautifyTotal",
-                    icon = MaterialSymbols.Outlined.Auto_awesome,
-                    iconBg = iosPalette.blue,
-                    checked = beautifySuiteOn,
-                    onCheckedChange = { target ->
-                        if (shellMode == AppShellMode.IN_WECHAT && !InstanceRuntime.enabled()) {
-                            showToast(activity, "请先开启上方「当前实例总开关」")
-                            return@Ios26SwitchRow
+        // 2. Signature Hero Control: One-Tap iOS 26 Liquid Glass Beautification Suite
+        item(key = "overview_beautify_suite") {
+            Spacer(Modifier.height(14.dp))
+            LiquidGlassBeautifyHeroCard(
+                activeCount = activeBeautifyCount,
+                totalCount = beautifySuiteFeatures.size.coerceAtLeast(LIQUID_BEAUTIFY_SUITE_NAMES.size),
+                allEnabled = beautifySuiteOn,
+                onToggleAll = { target ->
+                    if (shellMode == AppShellMode.IN_WECHAT && !InstanceRuntime.enabled()) {
+                        showToast(activity, "请先开启上方「当前实例总开关」")
+                        return@LiquidGlassBeautifyHeroCard
+                    }
+                    var accepted = 0
+                    beautifySuiteFeatures.forEach { feature ->
+                        if (feature.onBeforeToggle(target, activity)) {
+                            WePrefs.putBool(feature.name, target)
+                            feature.isEnabled = target
+                            accepted++
                         }
-                        var accepted = 0
-                        beautifySuiteFeatures.forEach { feature ->
-                            if (feature.onBeforeToggle(target, activity)) {
-                                WePrefs.putBool(feature.name, target)
-                                feature.isEnabled = target
-                                accepted++
-                            }
-                        }
-                        SettingsFeatureToggleBus.notifyChanged()
-                        val total = beautifySuiteFeatures.size
-                        val msg = when {
-                            accepted == 0 -> "美化开关未变更（功能前置校验未通过）"
-                            accepted < total -> "已更新 $accepted / $total 项美化功能，其余项需要单独配置，重启微信生效"
-                            target -> "已一键开启全部 iOS 26 液态玻璃美化，重启微信生效"
-                            else -> "已关闭液态玻璃美化套装，重启微信生效"
-                        }
-                        showToast(activity, msg)
-                    },
-                )
-                Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                Ios26ListRow(
-                    title = "界面美化细节",
-                    subtitle = "底栏模糊度、聊天悬浮栏与自定义背景",
-                    icon = MaterialSymbols.Outlined.Imagesearch_roller,
-                    iconBg = iosPalette.indigo,
-                    trailingText = "$activeBeautifyCount/$beautifyTotal",
-                    showChevron = true,
-                    onClick = { onOpenCategory("界面美化") },
-                )
-                Ios26HairlineDivider(startInset = Ios26Spacing.separatorInsetWithIcon)
-                Ios26ListRow(
-                    title = "已启用功能",
-                    subtitle = "集中管理当前开启的模块功能",
-                    icon = MaterialSymbols.Outlined.Checklist,
-                    iconBg = iosPalette.green,
-                    trailingText = "$enabledCount/${allSwitchFeatures.size}",
-                    showChevron = true,
-                    onClick = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
-                )
-            }
+                    }
+                    SettingsFeatureToggleBus.notifyChanged()
+                    val total = beautifySuiteFeatures.size
+                    val msg = when {
+                        accepted == 0 -> "美化开关未变更（功能前置校验未通过）"
+                        accepted < total -> "已更新 $accepted / $total 项美化功能，其余项需要单独配置，重启微信生效"
+                        target -> "已一键开启全部 iOS 26 液态玻璃美化，重启微信生效"
+                        else -> "已关闭液态玻璃美化套装，重启微信生效"
+                    }
+                    showToast(activity, msg)
+                },
+                onOpenBeautify = { onOpenCategory("界面美化") },
+            )
         }
 
-        // 3. Appearance Grouped Card (Flat iOS 26 Segmented Control + More Settings Disclosure)
-        item(key = "overview_appearance") {
-            LiquidGlassSectionHeader(title = "外观")
-            Ios26GroupedCard {
-                Box(
+        // 3. Enabled Features Summary Card
+        item(key = "overview_bento_grid") {
+            Spacer(Modifier.height(12.dp))
+            OverviewMetricTile(
+                icon = MaterialSymbols.Outlined.Checklist,
+                accent = palette.success,
+                title = "已启用功能",
+                metric = "$enabledCount / ${allSwitchFeatures.size}",
+                subtitle = "点击查看当前已开启的全部功能列表",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
+            )
+        }
+
+        // 4. Instant Appearance Segmented Control right on Overview
+        item(key = "overview_appearance_quick") {
+            LiquidGlassSectionHeader(
+                title = "外观与材质模式",
+                trailing = {
+                    LiquidGlassBadge(
+                        text = ThemeSettings.themeMode.displayName,
+                        accent = palette.accent,
+                        dark = palette.isDark,
+                    )
+                },
+            )
+            LiquidGlassCard {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Ios26SegmentedControl(
+                    LiquidGlassSegmentedControl(
                         options = AppThemeMode.entries.map { it.displayName },
                         selectedIndex = AppThemeMode.entries.indexOf(ThemeSettings.themeMode).coerceAtLeast(0),
                         onSelect = { idx ->
                             ThemeSettings.updateThemeMode(AppThemeMode.entries[idx])
                         },
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "自定义主题色、动态壁纸取色与微信全局联动",
+                            style = LiquidType.caption,
+                            color = palette.textSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        LiquidGlassButton(
+                            text = "更多设置",
+                            onClick = onJumpToSettings,
+                            style = LiquidButtonStyle.SECONDARY,
+                        )
+                    }
                 }
-                Ios26HairlineDivider(startInset = 16.dp)
-                Ios26ListRow(
-                    title = "外观与材质设置",
-                    subtitle = "强调色、动态壁纸取色与微信联动",
-                    icon = MaterialSymbols.Outlined.Palette,
-                    iconBg = iosPalette.orange,
-                    trailingText = ThemeSettings.themeMode.displayName,
-                    showChevron = true,
-                    onClick = onJumpToSettings,
-                )
             }
         }
 
-        // 4. External Hub Only: Multi-User / Clone WeChat Root Manager
+        // 5. External Hub Only: Multi-User / Clone WeChat Root Manager directly in module process
         if (shellMode == AppShellMode.EXTERNAL_HUB) {
             item(key = "overview_external_instances") {
-                LiquidGlassSectionHeader(title = "主微信与分身")
+                LiquidGlassSectionHeader(title = "主微信与分身实例")
                 ExternalInstanceManagerCard()
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExternalHubProfileCard(
+private fun ExternalHubHeroCard(
     enabledCount: Int,
     totalCount: Int,
     onOpenWeChat: () -> Unit,
 ) {
-    val iosPalette = LocalIos26Palette.current
-    val badgeShape = RoundedCornerShape(14.dp)
-
-    Ios26GroupedCard {
-        Row(
+    val palette = LocalLiquidPalette.current
+    val markShape = RoundedCornerShape(16.dp)
+    LiquidGlassCard(tier = GlassTier.SHEET) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(badgeShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                iosPalette.blue,
-                                iosPalette.cyan,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(markShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    palette.accent.copy(alpha = if (palette.isDark) 0.36f else 0.22f),
+                                    palette.accent.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
+                                ),
                             ),
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.escareal_glass_mark),
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.78f), markShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.escareal_glass_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Escareal WeChat",
+                        style = LiquidType.cardTitle,
+                        fontSize = 19.sp,
+                        color = palette.textPrimary,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LiquidGlassBadge(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            accent = palette.accent,
+                            dark = palette.isDark,
+                        )
+                        LiquidGlassBadge(
+                            text = "已启用 $enabledCount / $totalCount",
+                            accent = palette.success,
+                            dark = palette.isDark,
+                            showDot = true,
+                        )
+                    }
+                }
             }
 
-            Spacer(Modifier.width(14.dp))
+            Text(
+                text = "外部控制中心与微信内置设置共享同一套 iOS 26 Liquid Glass 设计系统，可随时调整主题、管理多开实例并检查更新。",
+                style = LiquidType.rowBody,
+                color = palette.textSecondary,
+            )
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Escareal WeChat",
-                    style = Ios26Typography.title3Emphasized,
-                    color = iosPalette.labelPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "版本 ${BuildConfig.VERSION_NAME} · 已启用 $enabledCount / $totalCount 项",
-                    style = Ios26Typography.footnote,
-                    color = iosPalette.labelSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "外部与微信内共享同一套 iOS 26 设计系统",
-                    style = Ios26Typography.footnote,
-                    color = iosPalette.labelTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Ios26HairlineDivider(startInset = 16.dp)
-
-        // Single prominent Tinted Liquid Glass CTA on Overview (strict Apple max-1-Tinted discipline).
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Ios26GlassPillButton(
+            LiquidGlassButton(
                 text = "前往微信体验",
+                icon = MaterialSymbols.Outlined.Open_in_new,
+                style = LiquidButtonStyle.PRIMARY,
                 onClick = onOpenWeChat,
-                backdrop = null,
-                variant = Ios26GlassVariant.TINTED,
-                tint = iosPalette.accent,
-                leadingIcon = MaterialSymbols.Outlined.Open_in_new,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -392,12 +392,182 @@ private fun ExternalHubProfileCard(
 }
 
 @Composable
+private fun LiquidGlassBeautifyHeroCard(
+    activeCount: Int,
+    totalCount: Int,
+    allEnabled: Boolean,
+    onToggleAll: (Boolean) -> Unit,
+    onOpenBeautify: () -> Unit,
+) {
+    val palette = LocalLiquidPalette.current
+    val highlightBrush = Brush.linearGradient(
+        listOf(
+            palette.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f),
+            Color.Transparent,
+        ),
+    )
+
+    LiquidGlassCard(
+        tier = GlassTier.SHEET,
+        onClick = onOpenBeautify,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(highlightBrush)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LiquidGlassIconWell(
+                    icon = MaterialSymbols.Outlined.Auto_awesome,
+                    accent = palette.accent,
+                    dark = palette.isDark,
+                    size = 44.dp,
+                    iconSize = 23.dp,
+                    cornerRadius = 12.dp,
+                    active = true,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "iOS 26 液态玻璃美化套装",
+                        style = LiquidType.cardTitle,
+                        color = palette.textPrimary,
+                    )
+                    Text(
+                        text = "底栏、聊天悬浮顶栏/输入框、沉浸边到边一键统一",
+                        style = LiquidType.rowBody,
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                    )
+                }
+                LiquidGlassSwitch(
+                    checked = allEnabled,
+                    contentDescription = "iOS 26 液态玻璃美化套装",
+                    onCheckedChange = onToggleAll,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                LiquidGlassBadge(
+                    text = "已激活 $activeCount / $totalCount 项",
+                    accent = if (activeCount > 0) palette.accent else palette.textTertiary,
+                    dark = palette.isDark,
+                    showDot = activeCount > 0,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "自定义细节与背景",
+                        style = LiquidType.caption,
+                        color = palette.accent,
+                    )
+                    Icon(
+                        imageVector = MaterialSymbols.Outlined.Chevron_right,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.accent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewMetricTile(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    metric: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = LocalLiquidPalette.current
+    LiquidGlassCard(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        onClick = onClick,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 132.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                LiquidGlassIconWell(
+                    icon = icon,
+                    accent = accent,
+                    dark = palette.isDark,
+                    size = 40.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 12.dp,
+                    active = true,
+                )
+                Icon(
+                    imageVector = MaterialSymbols.Outlined.Chevron_right,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.textTertiary,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = metric,
+                    style = LiquidType.cardTitle.copy(fontFeatureSettings = "tnum"),
+                    fontSize = 18.sp,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = title,
+                    style = LiquidType.caption,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = subtitle,
+                    style = LiquidType.micro,
+                    fontWeight = FontWeight.Normal,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExternalInstanceManagerCard() {
-    val iosPalette = LocalIos26Palette.current
+    val palette = LocalLiquidPalette.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var instances by remember { mutableStateOf(emptyList<InstanceControl.Instance>()) }
     var busy by remember { mutableStateOf(false) }
-    var statusText by remember { mutableStateOf("扫描本机主微信（User 0）与分身/多用户实例（需 Root 授权）") }
+    var statusText by remember { mutableStateOf("点击下方按钮扫描本机主微信（User 0）与分身/多用户微信实例（需 Root 授权）。") }
     val tokenHolder = remember {
         object {
             var active = true
@@ -452,55 +622,70 @@ private fun ExternalInstanceManagerCard() {
         }
     }
 
-    Ios26GroupedCard {
-        Ios26ListRow(
-            title = "多用户与分身作用域",
-            subtitle = statusText,
-            icon = MaterialSymbols.Outlined.Devices,
-            iconBg = iosPalette.cyan,
-        )
-
-        if (instances.isNotEmpty()) {
-            instances.forEach { inst ->
-                Ios26HairlineDivider(startInset = 16.dp)
-                val injectLabel = when {
-                    inst.loaded && inst.menuReady -> "已注入 · 入口就绪"
-                    inst.loaded -> "已检测到注入"
-                    inst.running -> "运行中 · 未确认注入"
-                    else -> "未运行"
-                }
-                Ios26SwitchRow(
-                    title = WeChatTargets.labelFor(inst.userId),
-                    subtitle = "User ${inst.userId} · $injectLabel",
-                    checked = inst.enabled,
-                    enabled = !busy,
-                    onCheckedChange = { next -> runScanOrToggle(inst.userId, next) },
-                )
-            }
-        }
-
-        Ios26HairlineDivider(startInset = 16.dp)
-
-        // Authentic Apple Settings full-width tinted action row (like "Sign Out" / "Check Now")
-        Box(
+    LiquidGlassCard {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(
-                    enabled = !busy,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = { runScanOrToggle() },
-                )
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center,
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LiquidGlassIconWell(
+                    icon = MaterialSymbols.Outlined.Devices,
+                    accent = palette.accent,
+                    dark = palette.isDark,
+                    size = 36.dp,
+                    iconSize = 19.dp,
+                    cornerRadius = 10.dp,
+                    active = true,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "多用户与分身作用域核对",
+                        style = LiquidType.rowTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                    )
+                    Text(
+                        text = statusText,
+                        style = LiquidType.rowBody,
+                        color = palette.textSecondary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+
+            if (instances.isNotEmpty()) {
+                GlassDivider(horizontalPadding = 0.dp)
+                instances.forEachIndexed { idx, inst ->
+                    val injectLabel = when {
+                        inst.loaded && inst.menuReady -> "已注入 · 入口就绪"
+                        inst.loaded -> "已检测到注入"
+                        inst.running -> "运行中 · 未确认注入"
+                        else -> "未运行"
+                    }
+                    LiquidGlassSwitchRow(
+                        title = WeChatTargets.labelFor(inst.userId),
+                        summary = "User ${inst.userId} · $injectLabel",
+                        checked = inst.enabled,
+                        enabled = !busy,
+                        onCheckedChange = { next -> runScanOrToggle(inst.userId, next) },
+                    )
+                    if (idx < instances.lastIndex) {
+                        GlassDivider(horizontalPadding = 0.dp)
+                    }
+                }
+            }
+
+            LiquidGlassButton(
                 text = if (busy) "正在检测实例…" else "检测主微信与分身",
-                style = Ios26Typography.bodyEmphasized,
-                color = if (busy) iosPalette.labelTertiary else iosPalette.accent,
-                textAlign = TextAlign.Center,
+                enabled = !busy,
+                style = LiquidButtonStyle.SECONDARY,
+                onClick = { runScanOrToggle() },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
