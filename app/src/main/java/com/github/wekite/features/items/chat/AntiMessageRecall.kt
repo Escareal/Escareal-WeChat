@@ -173,14 +173,56 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
     private fun isAntiRecallNoticeText(text: CharSequence?): Boolean {
         if (text.isNullOrBlank()) return false
         val s = text.toString()
-        return s.contains("已阻止") || s.contains("〔撤回〕") || s.startsWith("↶ ") || s.contains("尝试撤回")
+        return s.contains("已阻止") ||
+            s.contains("〔撤回〕") ||
+            s.startsWith("↶ ") ||
+            s.contains("尝试撤回") ||
+            s.contains("撤回了一条消息")
     }
 
-    private fun findSystemNoticeTextView(view: View): TextView? {
-        if (view is TextView && isAntiRecallNoticeText(view.text)) return view
+    private fun readNoticeText(view: View): CharSequence? {
+        if (view is TextView) return view.text
+        // WeChat 8.0.80 system notices often use MMNeat7extView (not a TextView subclass).
+        val clsName = view.javaClass.name
+        if (clsName.contains("Neat", ignoreCase = true) || clsName.contains("Text", ignoreCase = true)) {
+            runCatching {
+                val m = view.javaClass.getMethod("getText")
+                (m.invoke(view) as? CharSequence)?.let { return it }
+            }
+            runCatching {
+                val m = view.javaClass.getMethod("a")
+                (m.invoke(view) as? CharSequence)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findSystemNoticeView(view: View, allowFallback: Boolean): View? {
+        val ownText = readNoticeText(view)
+        if (isAntiRecallNoticeText(ownText)) return view
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
-                val found = findSystemNoticeTextView(view.getChildAt(i))
+                val found = findSystemNoticeView(view.getChildAt(i), allowFallback = false)
+                if (found != null) return found
+            }
+            if (allowFallback) {
+                // Fallback when WeChat binds text asynchronously: pick the first non-empty TextView / NeatTextView.
+                for (i in 0 until view.childCount) {
+                    val child = view.getChildAt(i)
+                    val candidate = findFirstTextLikeView(child)
+                    if (candidate != null) return candidate
+                }
+            }
+        }
+        return null
+    }
+
+    private fun findFirstTextLikeView(view: View): View? {
+        if (view is TextView && view.visibility == View.VISIBLE) return view
+        if (view.javaClass.name.contains("Neat", ignoreCase = true) && view.visibility == View.VISIBLE) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findFirstTextLikeView(view.getChildAt(i))
                 if (found != null) return found
             }
         }
@@ -199,23 +241,96 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
     )
 
     private fun clearCapsuleIfTagged(view: View) {
-        if (view is TextView) {
-            val saved = view.getTag(GLASS_CAPSULE_TAG_KEY) as? SavedNoticeStyle
-            if (saved != null) {
-                view.background = saved.background
-                view.setPadding(saved.padLeft, saved.padTop, saved.padRight, saved.padBottom)
+        val saved = view.getTag(GLASS_CAPSULE_TAG_KEY) as? SavedNoticeStyle
+        if (saved != null) {
+            view.background = saved.background
+            view.setPadding(saved.padLeft, saved.padTop, saved.padRight, saved.padBottom)
+            if (view is TextView) {
                 view.gravity = saved.gravity
                 saved.textColors?.let { view.setTextColor(it) }
-                view.elevation = saved.elevation
-                view.setTag(GLASS_CAPSULE_TAG_KEY, null)
-                return
             }
+            view.elevation = saved.elevation
+            view.setTag(GLASS_CAPSULE_TAG_KEY, null)
+            return
         }
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
                 clearCapsuleIfTagged(view.getChildAt(i))
             }
         }
+    }
+
+    private fun applyRecallCapsuleToView(root: View, contentMatched: Boolean) {
+        val target = findSystemNoticeView(root, allowFallback = contentMatched)
+        if (target == null) {
+            clearCapsuleIfTagged(root)
+            return
+        }
+        if (target.getTag(GLASS_CAPSULE_TAG_KEY) !is SavedNoticeStyle) {
+            target.setTag(
+                GLASS_CAPSULE_TAG_KEY,
+                SavedNoticeStyle(
+                    background = target.background,
+                    padLeft = target.paddingLeft,
+                    padTop = target.paddingTop,
+                    padRight = target.paddingRight,
+                    padBottom = target.paddingBottom,
+                    gravity = (target as? TextView)?.gravity ?: Gravity.CENTER,
+                    textColors = (target as? TextView)?.textColors,
+                    elevation = target.elevation,
+                ),
+            )
+        }
+        val context = target.context
+        val dm = context.resources.displayMetrics
+        val dark = context.isDarkMode
+        val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 0.9f, dm).toInt().coerceAtLeast(1)
+        val padH = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 14f, dm).toInt()
+        val padV = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6f, dm).toInt()
+        val radiusPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 999f, dm)
+
+        val glassBody = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (dark) {
+                intArrayOf(
+                    AndroidColor.argb(115, 36, 36, 40),
+                    AndroidColor.argb(92, 22, 22, 26),
+                )
+            } else {
+                intArrayOf(
+                    AndroidColor.argb(150, 255, 255, 255),
+                    AndroidColor.argb(122, 244, 246, 250),
+                )
+            },
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setStroke(
+                strokePx,
+                if (dark) AndroidColor.argb(72, 255, 255, 255) else AndroidColor.argb(215, 255, 255, 255),
+            )
+        }
+        val topSheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                if (dark) AndroidColor.argb(38, 255, 255, 255) else AndroidColor.argb(96, 255, 255, 255),
+                AndroidColor.TRANSPARENT,
+            ),
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+        }
+        val layered = android.graphics.drawable.LayerDrawable(arrayOf(glassBody, topSheen)).apply {
+            setLayerInset(1, strokePx, strokePx, strokePx, padV)
+        }
+
+        target.background = layered
+        target.setPadding(padH, padV, padH, padV)
+        if (target is TextView) {
+            target.gravity = Gravity.CENTER
+            target.setTextColor(if (dark) AndroidColor.rgb(242, 245, 250) else AndroidColor.rgb(28, 28, 30))
+        }
+        target.elevation = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, dm)
     }
 
     override fun onCreateView(param: HookParam, view: View) {
@@ -228,58 +343,14 @@ object AntiMessageRecall : ClickableFeature(), WeXmlParserApi.IAfterParseListene
             clearCapsuleIfTagged(view)
             return
         }
-        val tv = findSystemNoticeTextView(view)
-        if (tv == null) {
-            clearCapsuleIfTagged(view)
-            return
+        val contentMatched = isAntiRecallNoticeText(msgInfo.content)
+        applyRecallCapsuleToView(view, contentMatched)
+        // Re-apply after WeChat finishes async bindView/filling so native resets cannot wipe the glass capsule.
+        view.post {
+            if (glassCapsule) {
+                applyRecallCapsuleToView(view, contentMatched)
+            }
         }
-        if (tv.getTag(GLASS_CAPSULE_TAG_KEY) !is SavedNoticeStyle) {
-            tv.setTag(
-                GLASS_CAPSULE_TAG_KEY,
-                SavedNoticeStyle(
-                    background = tv.background,
-                    padLeft = tv.paddingLeft,
-                    padTop = tv.paddingTop,
-                    padRight = tv.paddingRight,
-                    padBottom = tv.paddingBottom,
-                    gravity = tv.gravity,
-                    textColors = tv.textColors,
-                    elevation = tv.elevation,
-                ),
-            )
-        }
-        val context = tv.context
-        val dm = context.resources.displayMetrics
-        val dark = context.isDarkMode
-        val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, dm).toInt().coerceAtLeast(1)
-        val padH = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 14f, dm).toInt()
-        val padV = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6f, dm).toInt()
-        val pillDrawable = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            if (dark) {
-                intArrayOf(
-                    AndroidColor.argb(145, 36, 56, 78),
-                    AndroidColor.argb(120, 20, 32, 48),
-                )
-            } else {
-                intArrayOf(
-                    AndroidColor.argb(190, 236, 247, 255),
-                    AndroidColor.argb(165, 214, 235, 252),
-                )
-            },
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 999f, dm)
-            setStroke(
-                strokePx,
-                if (dark) AndroidColor.argb(95, 165, 216, 255) else AndroidColor.argb(210, 255, 255, 255),
-            )
-        }
-        tv.background = pillDrawable
-        tv.setPadding(padH, padV, padH, padV)
-        tv.gravity = Gravity.CENTER
-        tv.setTextColor(if (dark) AndroidColor.rgb(220, 238, 255) else AndroidColor.rgb(24, 62, 98))
-        tv.elevation = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 2f, dm)
     }
 
     private const val TYPE_KEY = $$".sysmsg.$type"

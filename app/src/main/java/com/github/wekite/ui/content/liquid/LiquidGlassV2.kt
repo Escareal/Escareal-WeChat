@@ -81,59 +81,59 @@ data class LiquidGlassSpec(
         fun forTier(tier: GlassTier): LiquidGlassSpec = when (tier) {
             GlassTier.SHEET -> LiquidGlassSpec(
                 blurRadius = 10.dp,
-                refractionHeight = 24.dp,
-                refractionAmount = 20.dp,
-                chromaticAberration = 0.22f,
-                rimWidth = 1.8.dp,
-                lightTintAlpha = 0.18f,
-                darkTintAlpha = 0.16f,
-                lightSpecularStrength = 0.95f,
-                darkSpecularStrength = 0.88f,
-                innerShadowStrength = 0.14f,
+                refractionHeight = 18.dp,
+                refractionAmount = 16.dp,
+                chromaticAberration = 0.18f,
+                rimWidth = 0.95.dp,
+                lightTintAlpha = 0.16f,
+                darkTintAlpha = 0.14f,
+                lightSpecularStrength = 0.86f,
+                darkSpecularStrength = 0.72f,
+                innerShadowStrength = 0.08f,
                 elevation = 8.dp,
                 magnifyStrength = 0.0f,
             )
             GlassTier.FLOATING_BAR -> LiquidGlassSpec(
                 blurRadius = 5.dp,
-                refractionHeight = 28.dp,
-                refractionAmount = 28.dp,
-                chromaticAberration = 0.36f,
-                rimWidth = 2.2.dp,
-                lightTintAlpha = 0.14f,
-                darkTintAlpha = 0.14f,
-                lightSpecularStrength = 1.00f,
-                darkSpecularStrength = 0.94f,
-                innerShadowStrength = 0.16f,
+                refractionHeight = 22.dp,
+                refractionAmount = 24.dp,
+                chromaticAberration = 0.30f,
+                rimWidth = 1.1.dp,
+                lightTintAlpha = 0.12f,
+                darkTintAlpha = 0.12f,
+                lightSpecularStrength = 0.92f,
+                darkSpecularStrength = 0.80f,
+                innerShadowStrength = 0.09f,
                 elevation = 14.dp,
-                magnifyStrength = 0.06f,
+                magnifyStrength = 0.055f,
             )
             GlassTier.LENS_PILL -> LiquidGlassSpec(
                 blurRadius = 3.5.dp,
-                refractionHeight = 24.dp,
-                refractionAmount = 28.dp,
-                chromaticAberration = 0.38f,
-                rimWidth = 2.1.dp,
-                lightTintAlpha = 0.12f,
-                darkTintAlpha = 0.12f,
-                lightSpecularStrength = 1.00f,
-                darkSpecularStrength = 0.96f,
-                innerShadowStrength = 0.16f,
+                refractionHeight = 20.dp,
+                refractionAmount = 24.dp,
+                chromaticAberration = 0.32f,
+                rimWidth = 1.05.dp,
+                lightTintAlpha = 0.10f,
+                darkTintAlpha = 0.10f,
+                lightSpecularStrength = 0.94f,
+                darkSpecularStrength = 0.82f,
+                innerShadowStrength = 0.09f,
                 elevation = 12.dp,
-                magnifyStrength = 0.075f,
+                magnifyStrength = 0.07f,
             )
             GlassTier.DROPLET -> LiquidGlassSpec(
                 blurRadius = 1.5.dp,
-                refractionHeight = 30.dp,
-                refractionAmount = 34.dp,
-                chromaticAberration = 0.44f,
-                rimWidth = 2.6.dp,
-                lightTintAlpha = 0.06f,
-                darkTintAlpha = 0.08f,
-                lightSpecularStrength = 1.00f,
-                darkSpecularStrength = 0.98f,
-                innerShadowStrength = 0.18f,
+                refractionHeight = 24.dp,
+                refractionAmount = 28.dp,
+                chromaticAberration = 0.38f,
+                rimWidth = 1.25.dp,
+                lightTintAlpha = 0.05f,
+                darkTintAlpha = 0.07f,
+                lightSpecularStrength = 0.96f,
+                darkSpecularStrength = 0.86f,
+                innerShadowStrength = 0.10f,
                 elevation = 16.dp,
-                magnifyStrength = 0.12f,
+                magnifyStrength = 0.11f,
             )
         }
     }
@@ -577,39 +577,39 @@ half4 main(float2 coord) {
     half domeSheen = half(pow(topDome, 2.4) * (isDark > 0.5 ? 0.075 : 0.14));
     glassRgb = clamp(glassRgb + half3(domeSheen), half3(0.0), half3(1.0));
 
-    // 4. Subtle pure-neutral crystal bevel thickness shadow (makes glass unmistakably tangible on pure white & OLED black)
-    float innerFadeOut = 1.0 - smoothstep(0.0, max(refractionHeight * 0.85, 1.0), depth);
-    float innerFadeIn = smoothstep(0.0, max(rimWidth * 1.2, 1.0), depth);
+    // 4. Delicate neutral crystal bevel depth (never thick or muddy)
+    float innerFadeOut = 1.0 - smoothstep(0.0, max(refractionHeight * 0.55, 1.0), depth);
+    float innerFadeIn = smoothstep(0.0, max(rimWidth * 1.15, 0.8), depth);
     float innerBand = innerFadeOut * innerFadeIn;
-    half shadowAmt = half(innerBand * innerShadowStrength * (isDark > 0.5 ? 0.45 : 0.42));
+    half shadowAmt = half(innerBand * innerShadowStrength * (isDark > 0.5 ? 0.30 : 0.24));
     glassRgb = mix(glassRgb, half3(0.0, 0.0, 0.0), shadowAmt);
 
-    // 5. Dynamic Fresnel + Dual-Arc Specular Rim Highlight + 360-degree crystal edge hairline
+    // 5. Precision-cut Apple iOS 26 Fresnel Specular Rim (razor-sharp 1px-2px optical glint, zero thick halo)
     float2 lDir = safeNormalize(lightDir, float2(-0.62, -0.78));
     float primaryDot = max(0.0, dot(normal, lDir));
     float causticDot = max(0.0, dot(normal, -lDir));
 
-    float sharpRim = 1.0 - smoothstep(0.0, max(rimWidth, 1.0), depth);
-    float fineEdge = 1.0 - smoothstep(0.0, max(rimWidth * 0.55, 0.8), depth);
-    float bevelSheen = 1.0 - smoothstep(0.0, max(refractionHeight * 0.58, 1.0), depth);
+    float sharpRim = 1.0 - smoothstep(0.0, max(rimWidth * 1.15, 0.9), depth);
+    float fineEdge = 1.0 - smoothstep(0.0, max(rimWidth * 0.65, 0.7), depth);
+    float bevelSheen = 1.0 - smoothstep(0.0, max(refractionHeight * 0.28, 1.0), depth);
 
-    float fresnel = pow(sharpRim, 1.20);
-    float specArc = pow(primaryDot, 2.2) * 0.98 + pow(causticDot, 3.0) * 0.52 + 0.24;
-    float sheenArc = pow(primaryDot, 1.8) * 0.32 + pow(causticDot, 2.8) * 0.16;
+    float fresnel = pow(sharpRim, 1.75);
+    float specArc = pow(primaryDot, 3.6) * 0.84 + pow(causticDot, 4.2) * 0.36 + 0.08;
+    float sheenArc = pow(primaryDot, 2.8) * 0.18 + pow(causticDot, 3.6) * 0.08;
 
     half3 specColor = (isDark > 0.5)
         ? half3(0.96, 0.98, 1.0)
         : half3(1.0, 1.0, 1.0);
 
-    // On pure white canvas, give the unlit outer edge a razor-thin cool crystal contour so glass capsules pop cleanly.
+    // On pure white canvas, give the unlit outer edge a razor-thin subtle crystal contour.
     if (isDark <= 0.5) {
-        half unlitContour = half(fineEdge * (1.0 - clamp(primaryDot, 0.0, 1.0)) * 0.16);
+        half unlitContour = half(fineEdge * (1.0 - clamp(primaryDot, 0.0, 1.0)) * 0.11);
         glassRgb = mix(glassRgb, half3(0.0, 0.0, 0.0), unlitContour);
     }
 
-    half rimGlow = half(clamp(fresnel * specArc * specularStrength, 0.0, 0.98));
-    half hairlineGlow = half(clamp(fineEdge * (isDark > 0.5 ? 0.32 : 0.48), 0.0, 0.58));
-    half softGlow = half(clamp(bevelSheen * sheenArc * specularStrength * 0.48, 0.0, 0.42));
+    half rimGlow = half(clamp(fresnel * specArc * specularStrength, 0.0, 0.78));
+    half hairlineGlow = half(clamp(fineEdge * (isDark > 0.5 ? 0.16 : 0.24), 0.0, 0.32));
+    half softGlow = half(clamp(bevelSheen * sheenArc * specularStrength * 0.22, 0.0, 0.14));
 
     glassRgb = mix(glassRgb, specColor, max(rimGlow, hairlineGlow));
     glassRgb = clamp(glassRgb + specColor * softGlow, half3(0.0), half3(1.0));

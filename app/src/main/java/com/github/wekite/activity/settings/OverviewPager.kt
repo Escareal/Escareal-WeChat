@@ -230,32 +230,18 @@ internal fun OverviewPager(
             )
         }
 
-        // 3. Tactile 2x2 Control Bento
+        // 3. Enabled Features Summary Card
         item(key = "overview_bento_grid") {
             Spacer(Modifier.height(12.dp))
-            Row(
+            OverviewMetricTile(
+                icon = MaterialSymbols.Outlined.Checklist,
+                accent = palette.success,
+                title = "已启用功能",
+                metric = "$enabledCount / ${allSwitchFeatures.size}",
+                subtitle = "点击查看当前已开启的全部功能列表",
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OverviewMetricTile(
-                    icon = MaterialSymbols.Outlined.Checklist,
-                    accent = palette.success,
-                    title = "已启用功能",
-                    metric = "$enabledCount / ${allSwitchFeatures.size}",
-                    subtitle = "点击查看运行列表",
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
-                )
-                OverviewMetricTile(
-                    icon = MaterialSymbols.Outlined.Tune,
-                    accent = palette.accent,
-                    title = "快速检索",
-                    metric = "${FEATURE_CATEGORIES.size} 大模块",
-                    subtitle = "全局搜索所有开关",
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenSearch,
-                )
-            }
+                onClick = { onOpenCategory(ENABLED_FEATURES_CATEGORY) },
+            )
         }
 
         // 4. Instant Appearance Segmented Control right on Overview

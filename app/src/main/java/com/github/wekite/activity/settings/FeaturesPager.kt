@@ -189,38 +189,27 @@ fun FeaturesPager(
         subtitle = "共 ${searchableItems.size} 项模块 · ${enabledItems.size} 项已启用",
         bottomInset = bottomInset,
     ) {
-        item(key = "features_search_bar") {
-            LiquidGlassSearchBar(
-                state = queryState,
-                placeholder = "搜索功能名称或说明",
-                onClear = { queryState.clearText() },
-            )
-        }
-
         if (shellMode == AppShellMode.IN_WECHAT && !instanceEnabled) {
             item(key = "features_disabled_notice") {
-                Spacer(Modifier.height(12.dp))
                 LiquidGlassStatusBanner(
                     text = "当前微信实例总开关已停用。前往「概览」开启并重启微信后即可生效。",
                     accent = palette.warning,
                     icon = MaterialSymbols.Outlined.Info,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-            }
-        }
-
-        if (!searching) {
-            item(key = "features_mode_segment") {
                 Spacer(Modifier.height(12.dp))
-                LiquidGlassSegmentedControl(
-                    options = listOf("全部分类", "已启用 (${enabledItems.size})"),
-                    selectedIndex = modeTab,
-                    onSelect = { modeTab = it },
-                )
             }
         }
 
-        if (searching) {
+        item(key = "features_mode_segment") {
+            LiquidGlassSegmentedControl(
+                options = listOf("全部分类", "已启用 (${enabledItems.size})"),
+                selectedIndex = modeTab,
+                onSelect = { modeTab = it },
+            )
+        }
+
+        if (false) {
             item(key = "search_header") {
                 LiquidGlassSectionHeader(
                     title = if (filteredItems.isEmpty()) "搜索结果" else "找到 ${filteredItems.size} 项匹配功能",

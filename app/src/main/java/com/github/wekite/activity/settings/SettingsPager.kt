@@ -346,8 +346,8 @@ private fun MergedVersionUpdateRow(context: ComponentActivity) {
     }
 
     LiquidGlassRow(
-        title = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-        summary = "${BuildConfig.COMMIT_HASH} · $statusSuffix",
+        title = "版本 ${BuildConfig.VERSION_NAME}",
+        summary = statusSuffix,
         icon = MaterialSymbols.Outlined.Label,
         iconAccent = palette.accent,
         showChevron = true,

@@ -320,7 +320,7 @@ private fun MainLiquidPagerScreen(
             isTracking = { isDragged },
             onSelected = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
             backdrop = if (sceneBackdrop != null) dockBackdrop else null,
-            onSearchClick = onOpenSearch,
+            onSearchClick = null,
         )
     }
 }
