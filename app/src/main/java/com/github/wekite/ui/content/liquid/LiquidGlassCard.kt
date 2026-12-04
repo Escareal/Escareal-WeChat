@@ -164,62 +164,14 @@ internal fun LiquidSettingsScene(
     val accentSeed = if (ThemeSettings.customColor) scheme.primary else null
     val palette = rememberLiquidPalette(dark = dark, accentOverride = accentSeed)
 
-    val base = if (dark) Color(0xFF060A14) else Color(0xFFECF2FB)
-    val primaryAura = if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF1D6FFF) else Color(0xFF3E9BFF)
-    val secondaryGlow = if (dark) Color(0xFF6D28D9) else Color(0xFFA78BFA)
-    val tertiaryMist = if (dark) Color(0xFF0891B2) else Color(0xFF38D9C5)
-    val warmPearl = if (dark) Color(0xFF38BDF8) else Color(0xFFFFFFFF)
+    val base = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
 
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .matchParentSize()
                 .then(backdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
-                .drawWithCache {
-                    val width = size.width
-                    val height = size.height
-                    val radius = size.maxDimension
-                    val topAura = Brush.radialGradient(
-                        listOf(primaryAura.copy(alpha = if (dark) 0.42f else 0.34f), Color.Transparent),
-                        center = Offset(width * 0.12f, height * 0.06f),
-                        radius = (radius * 0.56f).coerceAtLeast(1f),
-                    )
-                    val sideMist = Brush.radialGradient(
-                        listOf(secondaryGlow.copy(alpha = if (dark) 0.36f else 0.28f), Color.Transparent),
-                        center = Offset(width * 0.92f, height * 0.34f),
-                        radius = (radius * 0.58f).coerceAtLeast(1f),
-                    )
-                    val bottomPool = Brush.radialGradient(
-                        listOf(tertiaryMist.copy(alpha = if (dark) 0.30f else 0.30f), Color.Transparent),
-                        center = Offset(width * 0.18f, height * 0.86f),
-                        radius = (radius * 0.56f).coerceAtLeast(1f),
-                    )
-                    val lowerRightLift = Brush.radialGradient(
-                        listOf(warmPearl.copy(alpha = if (dark) 0.16f else 0.58f), Color.Transparent),
-                        center = Offset(width * 0.82f, height * 0.78f),
-                        radius = (radius * 0.48f).coerceAtLeast(1f),
-                    )
-                    val ribbonStroke = Stroke(width = 1.6.dp.toPx())
-                    val softRingAlpha = if (dark) 0.11f else 0.34f
-                    onDrawBehind {
-                        drawRect(base)
-                        drawRect(topAura)
-                        drawRect(sideMist)
-                        drawRect(bottomPool)
-                        drawRect(lowerRightLift)
-                        // Sculpted luminous optical rings give AGSL lens bevels vivid real refraction cues.
-                        repeat(4) { i ->
-                            val cx = width * (0.14f + i * 0.26f)
-                            val cy = height * (0.12f + i * 0.23f)
-                            drawCircle(
-                                color = Color.White.copy(alpha = softRingAlpha * (1f - i * 0.12f)),
-                                radius = width * (0.34f + (i % 2) * 0.10f),
-                                center = Offset(cx, cy),
-                                style = ribbonStroke,
-                            )
-                        }
-                    }
-                },
+                .background(base),
         )
         CompositionLocalProvider(
             LocalSettingsGlassBackdrop provides backdrop,
@@ -344,11 +296,11 @@ internal fun Modifier.groupedGlassSurface(index: Int, count: Int): Modifier {
         return settingsGlassSurface(shape = shape, useLens = true, showBorder = true, tier = GlassTier.SHEET)
     }
 
-    // For multi-row virtualized groups (e.g. search results), use seamless backdrop blur + tint WITHOUT
+    // For multi-row virtualized groups (e.g. search results), use crystal-clear backdrop blur + tint WITHOUT
     // per-row top/bottom AGSL bevel pillows, and draw ONE unbroken crystal perimeter across the whole group!
-    val sideStroke = Color.White.copy(alpha = if (dark) 0.22f else 0.78f)
-    val topHighlight = Color.White.copy(alpha = if (dark) 0.34f else 0.96f)
-    val baseTint = if (dark) Color(0xFF0A1322).copy(alpha = 0.42f) else Color(0xFFFAFDFE).copy(alpha = 0.56f)
+    val sideStroke = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
+    val topHighlight = if (dark) Color.White.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.06f)
+    val baseTint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.28f) else Color(0xFFF5F5F7).copy(alpha = 0.42f)
 
     return clip(shape)
         .then(

@@ -172,46 +172,46 @@ fun rememberLiquidPalette(
                 isDark = true,
                 accent = accent,
                 accentSolid = accentSolid,
-                accentSoft = accent.copy(alpha = 0.22f),
+                accentSoft = accent.copy(alpha = 0.20f),
                 onAccent = contrastForegroundFor(accentSolid),
-                textPrimary = Color(0xFFF5F8FF),
-                textSecondary = Color(0xFFB8C7DC),
-                textTertiary = Color(0xFF8FA2BC),
+                textPrimary = Color(0xFFFFFFFF),
+                textSecondary = Color(0xFFAEAEB2),
+                textTertiary = Color(0xFF8E8E93),
                 success = Color(0xFF32D74B),
                 warning = Color(0xFFFFB340),
                 danger = Color(0xFFFF453A),
-                divider = Color.White.copy(alpha = 0.11f),
-                recessedWell = Color.White.copy(alpha = 0.08f),
-                recessedBorder = Color.White.copy(alpha = 0.14f),
-                modalSurface = Color(0xEC101928),
-                modalRimTop = Color.White.copy(alpha = 0.34f),
-                modalRimBottom = Color.White.copy(alpha = 0.10f),
-                scrim = Color.Black.copy(alpha = 0.56f),
+                divider = Color.White.copy(alpha = 0.12f),
+                recessedWell = Color.White.copy(alpha = 0.09f),
+                recessedBorder = Color.White.copy(alpha = 0.16f),
+                modalSurface = Color(0xCC1C1C1E),
+                modalRimTop = Color.White.copy(alpha = 0.36f),
+                modalRimBottom = Color.White.copy(alpha = 0.12f),
+                scrim = Color.Black.copy(alpha = 0.58f),
                 switchOnTrack = Color(0xFF30D158),
-                switchOffTrack = Color.White.copy(alpha = 0.16f),
+                switchOffTrack = Color.White.copy(alpha = 0.18f),
             )
         } else {
             LiquidPalette(
                 isDark = false,
                 accent = accent,
                 accentSolid = accentSolid,
-                accentSoft = accent.copy(alpha = 0.13f),
+                accentSoft = accent.copy(alpha = 0.12f),
                 onAccent = contrastForegroundFor(accentSolid),
-                textPrimary = Color(0xFF0A1220),
-                textSecondary = Color(0xFF35455C),
-                textTertiary = Color(0xFF51627A),
+                textPrimary = Color(0xFF000000),
+                textSecondary = Color(0xFF6E6E73),
+                textTertiary = Color(0xFF8E8E93),
                 success = Color(0xFF1E9E47),
                 warning = Color(0xFFB45309),
                 danger = Color(0xFFD92D20),
-                divider = Color(0xFF0B1F3A).copy(alpha = 0.09f),
-                recessedWell = Color(0xFF0B1F3A).copy(alpha = 0.06f),
-                recessedBorder = Color.White.copy(alpha = 0.72f),
-                modalSurface = Color(0xF2F6FAFF),
-                modalRimTop = Color.White.copy(alpha = 0.96f),
-                modalRimBottom = Color(0xFF0B1F3A).copy(alpha = 0.12f),
-                scrim = Color(0xFF06101F).copy(alpha = 0.34f),
+                divider = Color.Black.copy(alpha = 0.08f),
+                recessedWell = Color.Black.copy(alpha = 0.05f),
+                recessedBorder = Color.Black.copy(alpha = 0.07f),
+                modalSurface = Color(0xD8FFFFFF),
+                modalRimTop = Color.White.copy(alpha = 0.98f),
+                modalRimBottom = Color.Black.copy(alpha = 0.10f),
+                scrim = Color.Black.copy(alpha = 0.28f),
                 switchOnTrack = Color(0xFF34C759),
-                switchOffTrack = Color(0xFF0B1F3A).copy(alpha = 0.14f),
+                switchOffTrack = Color.Black.copy(alpha = 0.14f),
             )
         }
     }
@@ -418,11 +418,17 @@ fun LiquidGlassScaffold(
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item(key = "__liquid_large_title__") {
+                val largeTitleAlpha by animateFloatAsState(
+                    targetValue = if (showFloatingTitle) 0f else 1f,
+                    animationSpec = tween(durationMillis = if (reducedMotion) 0 else 160),
+                    label = "largeTitleAlpha",
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
-                        .padding(top = 4.dp, bottom = 14.dp),
+                        .padding(top = 4.dp, bottom = 14.dp)
+                        .graphicsLayer { alpha = largeTitleAlpha },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
@@ -447,6 +453,22 @@ fun LiquidGlassScaffold(
             }
             content()
         }
+
+        // Clean edge-to-edge status bar scrim so scrolled content never collides with system clock/icons
+        val topFadeColor = if (palette.isDark) Color.Black else Color.White
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(statusBarTop + 18.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0f to topFadeColor,
+                        0.68f to topFadeColor.copy(alpha = 0.88f),
+                        1f to Color.Transparent,
+                    ),
+                ),
+        )
 
         // Detached floating iOS 26 top chrome (circular orbs + collapsing title pill, NO heavy slab!)
         Row(
@@ -1096,9 +1118,13 @@ fun LiquidGlassFloatingDock(
 
     val dockGlassSpec = remember {
         LiquidGlassSpec.forTier(GlassTier.FLOATING_BAR).copy(
-            blurRadius = 24.dp,
-            lightTintAlpha = 0.44f,
-            darkTintAlpha = 0.48f,
+            blurRadius = 6.dp,
+            lightTintAlpha = 0.14f,
+            darkTintAlpha = 0.14f,
+            refractionHeight = 28.dp,
+            refractionAmount = 30.dp,
+            chromaticAberration = 0.38f,
+            magnifyStrength = 0.06f,
         )
     }
 
