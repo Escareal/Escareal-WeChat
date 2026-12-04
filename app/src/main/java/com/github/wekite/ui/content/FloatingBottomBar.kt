@@ -491,12 +491,32 @@ fun FloatingBottomBar(
                             shape = { pillShape },
                             effects = {
                                 val progress = dampedDragAnimation.pressProgress
-                                lens(
-                                    refractionHeight = 10.dp.toPx() * progress,
-                                    refractionAmount = 14.dp.toPx() * progress,
-                                    depthEffect = true,
-                                    chromaticAberration = 0.5f,
-                                )
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val tint = if (darkTheme) Color(0xFF142238) else Color(0xFFFFFFFF)
+                                    ios26OpticalLensPass(
+                                        refractionHeight = lerp(12f, 24f, progress).dp.toPx(),
+                                        refractionAmount = lerp(8f, 22f, progress).dp.toPx(),
+                                        chromaticAberration = lerp(0.14f, 0.36f, progress),
+                                        rimWidth = 2.0.dp.toPx(),
+                                        lightDirX = -0.62f,
+                                        lightDirY = -0.78f,
+                                        specularStrength = if (darkTheme) 0.74f else 0.96f,
+                                        innerShadowStrength = 0.11f,
+                                        tintR = tint.red,
+                                        tintG = tint.green,
+                                        tintB = tint.blue,
+                                        tintAlpha = if (darkTheme) lerp(0.20f, 0.10f, progress) else lerp(0.32f, 0.14f, progress),
+                                        isDark = darkTheme,
+                                        magnifyStrength = lerp(0.03f, 0.09f, progress),
+                                    )
+                                } else {
+                                    lens(
+                                        refractionHeight = 10.dp.toPx() * progress,
+                                        refractionAmount = 14.dp.toPx() * progress,
+                                        depthEffect = true,
+                                        chromaticAberration = 0.5f,
+                                    )
+                                }
                             },
                             highlight = {
                                 Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress)

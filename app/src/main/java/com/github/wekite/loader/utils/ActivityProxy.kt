@@ -161,7 +161,7 @@ object ActivityProxy {
          *    而宿主没有任何 Activity 声明过它，借壳就永远进不了画中画。也正因为如此，
          *    对应的功能只能在 LSPosed 模式下用（Zygisk 模式下模块应用没有安装）。
          */
-        private val NON_PROXY_ACTIVITIES = listOf("MainActivity", "UpdateActivity", "PipVoipActivity")
+        private val NON_PROXY_ACTIVITIES = listOf("EscarealHubActivity", "MainActivity", "UpdateActivity", "PipVoipActivity")
 
         fun isModuleProxyActivity(className: String?): Boolean =
             className?.startsWith("com.github.wekite.") == true &&

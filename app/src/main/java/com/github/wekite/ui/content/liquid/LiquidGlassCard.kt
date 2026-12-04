@@ -161,28 +161,14 @@ internal fun LiquidSettingsScene(
     val useBlurBackdrop = SettingsUiLogic.shouldEnableBlurBackdrop(Build.VERSION.SDK_INT, isPowerSave)
     val useLensRefraction = SettingsUiLogic.shouldEnableLensRefraction(Build.VERSION.SDK_INT, isPowerSave)
     val backdrop = if (useBlurBackdrop) rememberLayerBackdrop() else null
-    val colorDuration = if (reducedMotion) 0 else 220
+    val accentSeed = if (ThemeSettings.customColor) scheme.primary else null
+    val palette = rememberLiquidPalette(dark = dark, accentOverride = accentSeed)
 
-    val base by animateColorAsState(
-        if (dark) Color(0xFF07111D) else Color(0xFFE4F0FB),
-        tween(colorDuration, easing = LinearOutSlowInEasing),
-        label = "settingsGlassBackground",
-    )
-    val accent by animateColorAsState(
-        if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF2FA4FF) else Color(0xFF56B8FF),
-        tween(colorDuration, easing = LinearOutSlowInEasing),
-        label = "settingsGlassAccent",
-    )
-    val secondaryGlow by animateColorAsState(
-        if (dark) Color(0xFF6B5BFF) else Color(0xFFB39DFF),
-        tween(colorDuration, easing = LinearOutSlowInEasing),
-        label = "settingsGlassSecondary",
-    )
-    val tertiaryMist by animateColorAsState(
-        if (dark) Color(0xFF00C9A7) else Color(0xFF7BE8D8),
-        tween(colorDuration, easing = LinearOutSlowInEasing),
-        label = "settingsGlassTertiary",
-    )
+    val base = if (dark) Color(0xFF060A14) else Color(0xFFECF2FB)
+    val primaryAura = if (ThemeSettings.customColor) scheme.primary else if (dark) Color(0xFF1D6FFF) else Color(0xFF3E9BFF)
+    val secondaryGlow = if (dark) Color(0xFF6D28D9) else Color(0xFFA78BFA)
+    val tertiaryMist = if (dark) Color(0xFF0891B2) else Color(0xFF38D9C5)
+    val warmPearl = if (dark) Color(0xFF38BDF8) else Color(0xFFFFFFFF)
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -194,34 +180,40 @@ internal fun LiquidSettingsScene(
                     val height = size.height
                     val radius = size.maxDimension
                     val topAura = Brush.radialGradient(
-                        listOf(accent.copy(alpha = if (dark) 0.44f else 0.46f), Color.Transparent),
-                        center = Offset(width * 0.14f, height * 0.08f),
-                        radius = (radius * 0.58f).coerceAtLeast(1f),
-                    )
-                    val sideMist = Brush.radialGradient(
-                        listOf(secondaryGlow.copy(alpha = if (dark) 0.34f else 0.32f), Color.Transparent),
-                        center = Offset(width * 0.90f, height * 0.38f),
-                        radius = (radius * 0.60f).coerceAtLeast(1f),
-                    )
-                    val bottomPool = Brush.radialGradient(
-                        listOf(tertiaryMist.copy(alpha = if (dark) 0.28f else 0.34f), Color.Transparent),
-                        center = Offset(width * 0.22f, height * 0.88f),
+                        listOf(primaryAura.copy(alpha = if (dark) 0.42f else 0.34f), Color.Transparent),
+                        center = Offset(width * 0.12f, height * 0.06f),
                         radius = (radius * 0.56f).coerceAtLeast(1f),
                     )
-                    val ribbonStroke = Stroke(width = 1.5.dp.toPx())
-                    val softRingAlpha = if (dark) 0.09f else 0.28f
+                    val sideMist = Brush.radialGradient(
+                        listOf(secondaryGlow.copy(alpha = if (dark) 0.36f else 0.28f), Color.Transparent),
+                        center = Offset(width * 0.92f, height * 0.34f),
+                        radius = (radius * 0.58f).coerceAtLeast(1f),
+                    )
+                    val bottomPool = Brush.radialGradient(
+                        listOf(tertiaryMist.copy(alpha = if (dark) 0.30f else 0.30f), Color.Transparent),
+                        center = Offset(width * 0.18f, height * 0.86f),
+                        radius = (radius * 0.56f).coerceAtLeast(1f),
+                    )
+                    val lowerRightLift = Brush.radialGradient(
+                        listOf(warmPearl.copy(alpha = if (dark) 0.16f else 0.58f), Color.Transparent),
+                        center = Offset(width * 0.82f, height * 0.78f),
+                        radius = (radius * 0.48f).coerceAtLeast(1f),
+                    )
+                    val ribbonStroke = Stroke(width = 1.6.dp.toPx())
+                    val softRingAlpha = if (dark) 0.11f else 0.34f
                     onDrawBehind {
                         drawRect(base)
                         drawRect(topAura)
                         drawRect(sideMist)
                         drawRect(bottomPool)
-                        // Soft luminous arcs give the AGSL lens crisp optical refraction highlights.
+                        drawRect(lowerRightLift)
+                        // Sculpted luminous optical rings give AGSL lens bevels vivid real refraction cues.
                         repeat(4) { i ->
                             val cx = width * (0.14f + i * 0.26f)
-                            val cy = height * (0.14f + i * 0.22f)
+                            val cy = height * (0.12f + i * 0.23f)
                             drawCircle(
                                 color = Color.White.copy(alpha = softRingAlpha * (1f - i * 0.12f)),
-                                radius = width * (0.34f + (i % 2) * 0.08f),
+                                radius = width * (0.34f + (i % 2) * 0.10f),
                                 center = Offset(cx, cy),
                                 style = ribbonStroke,
                             )
@@ -233,6 +225,7 @@ internal fun LiquidSettingsScene(
             LocalSettingsGlassBackdrop provides backdrop,
             LocalSettingsLensEnabled provides useLensRefraction,
             LocalReducedMotion provides reducedMotion,
+            LocalLiquidPalette provides palette,
             content = content,
         )
     }
@@ -312,7 +305,7 @@ internal fun Modifier.settingsGlassSurface(
     tier: GlassTier = GlassTier.SHEET,
     interactionState: LiquidGlassInteractionState? = null,
 ): Modifier {
-    val dark = ThemeSettings.themeMode.resolve()
+    val dark = LocalLiquidPalette.current.isDark
     val lensEnabled = LocalSettingsLensEnabled.current && useLens
     if (backdrop != null && useLens) {
         return ios26LiquidGlass(
@@ -339,94 +332,93 @@ internal fun Modifier.settingsGlassSurface(
  */
 @Composable
 internal fun Modifier.groupedGlassSurface(index: Int, count: Int): Modifier {
-    val dark = ThemeSettings.themeMode.resolve()
+    val dark = LocalLiquidPalette.current.isDark
+    val backdrop = LocalSettingsGlassBackdrop.current
     val isFirst = index == 0
     val isLast = index == count - 1
-    val top = if (isFirst) 24.dp else 0.dp
-    val bottom = if (isLast) 24.dp else 0.dp
+    val top = if (isFirst) 26.dp else 0.dp
+    val bottom = if (isLast) 26.dp else 0.dp
     val shape = RoundedCornerShape(top, top, bottom, bottom)
-    val sideStroke = Color.White.copy(alpha = if (dark) 0.16f else 0.62f)
-    val topHighlight = Color.White.copy(alpha = if (dark) 0.26f else 0.88f)
 
-    return settingsGlassSurface(
-        shape = shape,
-        useLens = true,
-        showBorder = count == 1,
-        tier = GlassTier.SHEET,
-    ).then(
-        if (count > 1) {
-            Modifier.drawWithCache {
-                val strokePx = 1.dp.toPx()
-                val half = strokePx / 2f
-                val cornerPx = 24.dp.toPx().coerceAtMost((size.minDimension - strokePx).coerceAtLeast(0f) / 2f)
-                val borderStroke = Stroke(width = strokePx)
-                val cachedPath = when {
-                    isFirst -> Path().apply {
-                        moveTo(half, size.height)
-                        lineTo(half, half + cornerPx)
-                        arcTo(
-                            rect = Rect(half, half, half + cornerPx * 2f, half + cornerPx * 2f),
-                            startAngleDegrees = 180f,
-                            sweepAngleDegrees = 90f,
-                            forceMoveTo = false,
-                        )
-                        lineTo(size.width - half - cornerPx, half)
-                        arcTo(
-                            rect = Rect(
-                                size.width - half - cornerPx * 2f,
-                                half,
-                                size.width - half,
-                                half + cornerPx * 2f,
-                            ),
-                            startAngleDegrees = 270f,
-                            sweepAngleDegrees = 90f,
-                            forceMoveTo = false,
-                        )
-                        lineTo(size.width - half, size.height)
-                    }
-                    isLast -> Path().apply {
-                        moveTo(half, 0f)
-                        lineTo(half, size.height - half - cornerPx)
-                        arcTo(
-                            rect = Rect(
-                                half,
-                                size.height - half - cornerPx * 2f,
-                                half + cornerPx * 2f,
-                                size.height - half,
-                            ),
-                            startAngleDegrees = 180f,
-                            sweepAngleDegrees = -90f,
-                            forceMoveTo = false,
-                        )
-                        lineTo(size.width - half - cornerPx, size.height - half)
-                        arcTo(
-                            rect = Rect(
-                                size.width - half - cornerPx * 2f,
-                                size.height - half - cornerPx * 2f,
-                                size.width - half,
-                                size.height - half,
-                            ),
-                            startAngleDegrees = 90f,
-                            sweepAngleDegrees = -90f,
-                            forceMoveTo = false,
-                        )
-                        lineTo(size.width - half, 0f)
-                    }
-                    else -> null
+    if (count == 1) {
+        return settingsGlassSurface(shape = shape, useLens = true, showBorder = true, tier = GlassTier.SHEET)
+    }
+
+    // For multi-row virtualized groups (e.g. search results), use seamless backdrop blur + tint WITHOUT
+    // per-row top/bottom AGSL bevel pillows, and draw ONE unbroken crystal perimeter across the whole group!
+    val sideStroke = Color.White.copy(alpha = if (dark) 0.22f else 0.78f)
+    val topHighlight = Color.White.copy(alpha = if (dark) 0.34f else 0.96f)
+    val baseTint = if (dark) Color(0xFF0A1322).copy(alpha = 0.42f) else Color(0xFFFAFDFE).copy(alpha = 0.56f)
+
+    return clip(shape)
+        .then(
+            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = {
+                        vibrancy()
+                        blur(20.dp.toPx(), 20.dp.toPx())
+                    },
+                    onDrawSurface = { drawRect(baseTint) },
+                )
+            } else {
+                Modifier.background(if (dark) Color(0xCC111C2D) else Color(0xE0F8FBFF))
+            },
+        )
+        .drawWithCache {
+            val strokePx = 1.dp.toPx()
+            val half = strokePx / 2f
+            val cornerPx = 26.dp.toPx().coerceAtMost((size.minDimension - strokePx).coerceAtLeast(0f) / 2f)
+            val borderStroke = Stroke(width = strokePx)
+            val cachedPath = when {
+                isFirst -> Path().apply {
+                    moveTo(half, size.height)
+                    lineTo(half, half + cornerPx)
+                    arcTo(
+                        rect = Rect(half, half, half + cornerPx * 2f, half + cornerPx * 2f),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - half - cornerPx, half)
+                    arcTo(
+                        rect = Rect(size.width - half - cornerPx * 2f, half, size.width - half, half + cornerPx * 2f),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - half, size.height)
                 }
-                onDrawBehind {
-                    if (cachedPath != null) {
-                        drawPath(cachedPath, color = if (isFirst) topHighlight else sideStroke, style = borderStroke)
-                    } else {
-                        drawLine(sideStroke, Offset(half, 0f), Offset(half, size.height), strokePx)
-                        drawLine(sideStroke, Offset(size.width - half, 0f), Offset(size.width - half, size.height), strokePx)
-                    }
+                isLast -> Path().apply {
+                    moveTo(half, 0f)
+                    lineTo(half, size.height - half - cornerPx)
+                    arcTo(
+                        rect = Rect(half, size.height - half - cornerPx * 2f, half + cornerPx * 2f, size.height - half),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = -90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - half - cornerPx, size.height - half)
+                    arcTo(
+                        rect = Rect(size.width - half - cornerPx * 2f, size.height - half - cornerPx * 2f, size.width - half, size.height - half),
+                        startAngleDegrees = 90f,
+                        sweepAngleDegrees = -90f,
+                        forceMoveTo = false,
+                    )
+                    lineTo(size.width - half, 0f)
+                }
+                else -> null
+            }
+            onDrawBehind {
+                if (cachedPath != null) {
+                    drawPath(cachedPath, color = if (isFirst) topHighlight else sideStroke, style = borderStroke)
+                } else {
+                    drawLine(sideStroke, Offset(half, 0f), Offset(half, size.height), strokePx)
+                    drawLine(sideStroke, Offset(size.width - half, 0f), Offset(size.width - half, size.height), strokePx)
                 }
             }
-        } else {
-            Modifier
-        },
-    )
+        }
 }
 
 /** Subtle translucent divider matching the Liquid Glass card aesthetic. */
@@ -434,19 +426,16 @@ internal fun Modifier.groupedGlassSurface(index: Int, count: Int): Modifier {
 internal fun GlassDivider(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 18.dp,
+    startPadding: Dp = horizontalPadding,
+    endPadding: Dp = horizontalPadding,
 ) {
-    val dark = ThemeSettings.themeMode.resolve()
-    val color = if (dark) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color(0xFF0E2A47).copy(alpha = 0.08f)
-    }
+    val palette = LocalLiquidPalette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding)
+            .padding(start = startPadding, end = endPadding)
             .height(0.5.dp)
-            .background(color),
+            .background(palette.divider),
     )
 }
 

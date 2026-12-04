@@ -86,8 +86,8 @@ fun LiquidGlassButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
-    val dark = ThemeSettings.themeMode.resolve()
-    val scheme = MiuixTheme.colorScheme
+    val palette = LocalLiquidPalette.current
+    val dark = palette.isDark
     val reducedMotion = LocalReducedMotion.current
     val backdrop = LocalSettingsGlassBackdrop.current
     val interactionState = rememberLiquidGlassInteractionState()
@@ -96,19 +96,19 @@ fun LiquidGlassButton(
     val pillShape = remember { RoundedCornerShape(999.dp) }
 
     val solidFill = when (style) {
-        LiquidButtonStyle.PRIMARY -> scheme.primary
-        LiquidButtonStyle.DESTRUCTIVE -> if (dark) Color(0xFFE5484D) else Color(0xFFD92D20)
+        LiquidButtonStyle.PRIMARY -> palette.accentSolid
+        LiquidButtonStyle.DESTRUCTIVE -> palette.danger
         LiquidButtonStyle.SECONDARY -> Color.Transparent
     }
     val contentColor = when (style) {
         LiquidButtonStyle.PRIMARY, LiquidButtonStyle.DESTRUCTIVE -> contrastForegroundFor(solidFill)
-        LiquidButtonStyle.SECONDARY -> scheme.onBackground
+        LiquidButtonStyle.SECONDARY -> palette.textPrimary
     }
     val rimColor = when {
-        focused -> scheme.primary
+        focused -> palette.accent
         style == LiquidButtonStyle.PRIMARY || style == LiquidButtonStyle.DESTRUCTIVE ->
-            Color.White.copy(alpha = if (dark) 0.28f else 0.45f)
-        else -> Color.White.copy(alpha = if (dark) 0.22f else 0.72f)
+            Color.White.copy(alpha = if (dark) 0.30f else 0.48f)
+        else -> Color.White.copy(alpha = if (dark) 0.24f else 0.78f)
     }
 
     Box(
@@ -135,7 +135,7 @@ fun LiquidGlassButton(
                             shape = pillShape,
                             interactionState = if (enabled) interactionState else null,
                         )
-                        .then(if (focused) Modifier.border(2.dp, scheme.primary, pillShape) else Modifier)
+                        .then(if (focused) Modifier.border(2.dp, palette.accent, pillShape) else Modifier)
                 } else {
                     Modifier
                         .clip(pillShape)
@@ -189,8 +189,8 @@ fun LiquidGlassSearchBar(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dark = ThemeSettings.themeMode.resolve()
-    val scheme = MiuixTheme.colorScheme
+    val palette = LocalLiquidPalette.current
+    val dark = palette.isDark
     val reducedMotion = LocalReducedMotion.current
     val backdrop = LocalSettingsGlassBackdrop.current
     val pillShape = remember { RoundedCornerShape(999.dp) }
@@ -201,7 +201,7 @@ fun LiquidGlassSearchBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(52.dp)
             .ios26LiquidGlass(
                 backdrop = backdrop,
                 dark = dark,
@@ -216,7 +216,7 @@ fun LiquidGlassSearchBar(
             imageVector = MaterialSymbols.Outlined.Search,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = scheme.onSurfaceVariantSummary,
+            tint = palette.textSecondary,
         )
         Box(
             modifier = Modifier.weight(1f),
@@ -226,7 +226,7 @@ fun LiquidGlassSearchBar(
                 Text(
                     text = placeholder,
                     fontSize = 15.sp,
-                    color = scheme.onSurfaceVariantSummary.copy(alpha = 0.80f),
+                    color = palette.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clearAndSetSemantics {},
@@ -241,9 +241,9 @@ fun LiquidGlassSearchBar(
                 textStyle = TextStyle(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Normal,
-                    color = scheme.onBackground,
+                    color = palette.textPrimary,
                 ),
-                cursorBrush = SolidColor(scheme.primary),
+                cursorBrush = SolidColor(palette.accent),
             )
         }
         AnimatedVisibility(
@@ -255,10 +255,8 @@ fun LiquidGlassSearchBar(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF0A1929).copy(alpha = 0.08f),
-                    )
-                    .then(if (clearFocused) Modifier.border(1.5.dp, scheme.primary, CircleShape) else Modifier)
+                    .background(palette.recessedWell)
+                    .then(if (clearFocused) Modifier.border(1.5.dp, palette.accent, CircleShape) else Modifier)
                     .clickable(
                         interactionSource = clearInteraction,
                         indication = null,
@@ -271,7 +269,7 @@ fun LiquidGlassSearchBar(
                     imageVector = MaterialSymbols.Outlined.Close,
                     contentDescription = "清除搜索",
                     modifier = Modifier.size(16.dp),
-                    tint = scheme.onBackground,
+                    tint = palette.textPrimary,
                 )
             }
         }

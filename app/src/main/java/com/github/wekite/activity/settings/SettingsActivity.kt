@@ -7,37 +7,34 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.Keep
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -55,11 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,15 +64,16 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.composables.icons.materialsymbols.MaterialSymbols
-import com.composables.icons.materialsymbols.outlined.Arrow_back
 import com.composables.icons.materialsymbols.outlined.Block
 import com.composables.icons.materialsymbols.outlined.Camera
 import com.composables.icons.materialsymbols.outlined.Chat
+import com.composables.icons.materialsymbols.outlined.Dashboard
 import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
 import com.composables.icons.materialsymbols.outlined.Package_2
 import com.composables.icons.materialsymbols.outlined.Settings
 import com.composables.icons.materialsymbols.outlined.Tune
 import com.composables.icons.materialsymbols.outlined.Wand_stars
+import com.composables.icons.materialsymbols.outlinedfilled.Dashboard
 import com.composables.icons.materialsymbols.outlinedfilled.Settings
 import com.composables.icons.materialsymbols.outlinedfilled.Tune
 import com.github.wekite.features.core.BaseFeature
@@ -85,53 +81,29 @@ import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.loader.target.InstanceRuntime
 import com.github.wekite.preferences.WePrefs
-import com.github.wekite.ui.content.FloatingBottomBar
-import com.github.wekite.ui.content.FloatingBottomBarDefaults
-import com.github.wekite.ui.content.FloatingBottomBarItem
 import com.github.wekite.ui.content.MiuixStackNavigator
-import com.github.wekite.ui.content.liquid.GlassTier
-import com.github.wekite.ui.content.liquid.LiquidGlassCard
+import com.github.wekite.ui.content.liquid.LiquidDockTab
+import com.github.wekite.ui.content.liquid.LiquidGlassBadge
+import com.github.wekite.ui.content.liquid.LiquidGlassFloatingDock
+import com.github.wekite.ui.content.liquid.LiquidGlassSwitch
 import com.github.wekite.ui.content.liquid.LiquidSettingsScene
-import com.github.wekite.ui.content.liquid.LocalReducedMotion
+import com.github.wekite.ui.content.liquid.LiquidType
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
 import com.github.wekite.ui.content.liquid.LocalSettingsGlassBackdrop
 import com.github.wekite.ui.content.liquid.groupedGlassSurface
-import com.github.wekite.ui.content.liquid.ios26LiquidGlass
-import com.github.wekite.ui.content.liquid.liquidTouchDeform
 import com.github.wekite.ui.content.liquid.rememberCombinedBackdrop
-import com.github.wekite.ui.content.liquid.rememberLiquidGlassInteractionState
-import com.github.wekite.ui.content.liquid.settingsGlassSurface
 import com.github.wekite.ui.utils.theme.ModuleTheme
 import com.github.wekite.ui.utils.theme.ThemeSettings
 import com.github.wekite.utils.WeLogger
 import com.github.wekite.utils.android.showToast
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.Text as M3Text
 
 const val EXTRA_SHOW_UPDATES = "dev.escareal.wechat.SHOW_UPDATES"
 
 val LocalComponentActivity = staticCompositionLocalOf<ComponentActivity> { error("not provided") }
 
-/**
- * Shared UI state for the current Android user's WeChat instance toggle.
- * Persisted truth always lives in [InstanceRuntime]; this holder keeps AccountGlassCard,
- * InstanceSelectionCard, and FeaturesPager instantaneously synchronized in the same Activity.
- */
 @Stable
 internal class InstanceEnabledStateHolder(initialEnabled: Boolean) {
     var enabled by mutableStateOf(initialEnabled)
@@ -154,10 +126,6 @@ internal val LocalInstanceEnabledState = staticCompositionLocalOf<InstanceEnable
 
 internal val LocalIsTopSettingsScreen = staticCompositionLocalOf { true }
 
-/**
- * Shared revision bus for feature toggles and persisted preference refreshes (e.g. import/clear)
- * across FeaturesPager, CategoryDetailScreen, search results, and SettingsPager.
- */
 internal object SettingsFeatureToggleBus {
     var revision by mutableIntStateOf(0)
         private set
@@ -174,9 +142,7 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            CompositionLocalProvider(
-                LocalComponentActivity provides this
-            ) {
+            CompositionLocalProvider(LocalComponentActivity provides this) {
                 val dark = ThemeSettings.themeMode.resolve()
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -185,16 +151,15 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
                 ModuleTheme(darkTheme = dark) {
-                    SettingsRoot(onFinish = { finish() })
+                    EscarealLiquidApp(
+                        shellMode = AppShellMode.IN_WECHAT,
+                        onFinish = { finish() },
+                    )
                 }
             }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-//  Feature categories (name -> icon)
-// ---------------------------------------------------------------------------
 
 val FEATURE_CATEGORIES = listOf(
     "界面美化" to MaterialSymbols.Outlined.Imagesearch_roller,
@@ -205,28 +170,41 @@ val FEATURE_CATEGORIES = listOf(
     "系统与隐私" to MaterialSymbols.Outlined.Wand_stars,
 )
 
-// ---------------------------------------------------------------------------
-//  Root: two-tab pager + floating bottom bar, with category & section drill-down
-// ---------------------------------------------------------------------------
+private val LIQUID_DOCK_TABS = listOf(
+    LiquidDockTab("概览", MaterialSymbols.Outlined.Dashboard, MaterialSymbols.OutlinedFilled.Dashboard),
+    LiquidDockTab("功能", MaterialSymbols.Outlined.Tune, MaterialSymbols.OutlinedFilled.Tune),
+    LiquidDockTab("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
+)
 
-/** Navigation targets for the Settings activity's stack. */
 private sealed interface SettingsNavTarget {
     data object Main : SettingsNavTarget
     data class Category(val name: String) : SettingsNavTarget
     data class Section(val section: SettingsSection) : SettingsNavTarget
+    data object Search : SettingsNavTarget
     data object License : SettingsNavTarget
 }
 
+/**
+ * Unified iOS 26 Liquid Glass Application Shell shared identically by BOTH:
+ * - External standalone launcher app ([AppShellMode.EXTERNAL_HUB])
+ * - Built-in WeChat Settings ([AppShellMode.IN_WECHAT])
+ */
 @Composable
-private fun SettingsRoot(onFinish: () -> Unit) {
+fun EscarealLiquidApp(
+    shellMode: AppShellMode,
+    onFinish: () -> Unit,
+    darkOverride: Boolean? = null,
+    initialTab: Int = 0,
+    skipWelcome: Boolean = false,
+) {
     val activity = LocalComponentActivity.current
-    val instanceState = remember { InstanceEnabledStateHolder(InstanceRuntime.enabled()) }
-    var welcomeDismissedForSession by rememberSaveable { mutableStateOf(false) }
+    val instanceState = remember { InstanceEnabledStateHolder(runCatching { InstanceRuntime.enabled() }.getOrDefault(true)) }
+    var welcomeDismissedForSession by rememberSaveable { mutableStateOf(skipWelcome) }
 
     DisposableEffect(activity, instanceState) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                instanceState.refresh()
+                runCatching { instanceState.refresh() }
                 SettingsFeatureToggleBus.notifyChanged()
             }
         }
@@ -234,27 +212,30 @@ private fun SettingsRoot(onFinish: () -> Unit) {
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
-    val stack = remember {
-        mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main)
-    }
-    val pagerState = rememberPagerState(pageCount = { TAB_ITEMS.size })
+    val stack = remember { mutableStateListOf<SettingsNavTarget>(SettingsNavTarget.Main) }
+    val pagerState = rememberPagerState(
+        initialPage = initialTab.coerceIn(0, LIQUID_DOCK_TABS.lastIndex),
+        pageCount = { LIQUID_DOCK_TABS.size },
+    )
     val scope = rememberCoroutineScope()
 
     CompositionLocalProvider(LocalInstanceEnabledState provides instanceState) {
         MiuixStackNavigator(stack = stack, onExitRoot = onFinish) { screen, push, pop ->
             val isTopScreen = screen == stack.lastOrNull()
             CompositionLocalProvider(LocalIsTopSettingsScreen provides isTopScreen) {
-                LiquidSettingsScene {
-                    if (screen == SettingsNavTarget.Main) {
+                LiquidSettingsScene(darkOverride = darkOverride) {
+                    if (screen == SettingsNavTarget.Main && !skipWelcome) {
                         ProjectWelcomeDialog(
                             dismissedForSession = welcomeDismissedForSession,
                             onDismissForSession = { welcomeDismissedForSession = true },
                         )
                     }
                     when (screen) {
-                        SettingsNavTarget.Main -> MainPagerScreen(
+                        SettingsNavTarget.Main -> MainLiquidPagerScreen(
+                            shellMode = shellMode,
                             pagerState = pagerState,
                             onOpenCategory = { push(SettingsNavTarget.Category(it)) },
+                            onOpenSearch = { push(SettingsNavTarget.Search) },
                             onOpenLicense = { push(SettingsNavTarget.License) },
                             onOpenSection = { push(SettingsNavTarget.Section(it)) },
                         )
@@ -271,6 +252,10 @@ private fun SettingsRoot(onFinish: () -> Unit) {
                             onOpenSection = { push(SettingsNavTarget.Section(it)) },
                         )
 
+                        SettingsNavTarget.Search -> GlobalSearchScreen(
+                            onBack = pop,
+                        )
+
                         SettingsNavTarget.License -> LicenseScreen(
                             onBack = pop,
                         )
@@ -280,17 +265,17 @@ private fun SettingsRoot(onFinish: () -> Unit) {
         }
     }
 
-    // Back unwinds one level at a time: sub-screens first (handled by the navigator's own
-    // predictive-back pop), then the first tab, then finish.
     BackHandler(enabled = stack.size == 1 && pagerState.currentPage != 0) {
         scope.launch { pagerState.animateScrollToPage(0) }
     }
 }
 
 @Composable
-private fun MainPagerScreen(
+private fun MainLiquidPagerScreen(
+    shellMode: AppShellMode,
     pagerState: PagerState,
     onOpenCategory: (String) -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
 ) {
@@ -298,17 +283,13 @@ private fun MainPagerScreen(
     val scope = rememberCoroutineScope()
     val contentBackdrop = rememberLayerBackdrop()
     val sceneBackdrop = LocalSettingsGlassBackdrop.current
-    val backdrop = if (sceneBackdrop != null) rememberCombinedBackdrop(sceneBackdrop, contentBackdrop) else contentBackdrop
-    val useBlur = sceneBackdrop != null
-    val barBottomPadding = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockBackdrop = if (sceneBackdrop != null) rememberCombinedBackdrop(sceneBackdrop, contentBackdrop) else contentBackdrop
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (useBlur) Modifier.layerBackdrop(contentBackdrop) else Modifier),
+                .then(if (sceneBackdrop != null) Modifier.layerBackdrop(contentBackdrop) else Modifier),
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -316,7 +297,16 @@ private fun MainPagerScreen(
                 key = { it },
             ) { page ->
                 when (page) {
-                    0 -> FeaturesPager(onOpenCategory = onOpenCategory)
+                    0 -> OverviewPager(
+                        shellMode = shellMode,
+                        onOpenCategory = onOpenCategory,
+                        onJumpToSettings = { scope.launch { pagerState.animateScrollToPage(2) } },
+                        onOpenSearch = onOpenSearch,
+                    )
+                    1 -> FeaturesPager(
+                        shellMode = shellMode,
+                        onOpenCategory = onOpenCategory,
+                    )
                     else -> SettingsPager(
                         onOpenLicense = onOpenLicense,
                         onOpenSection = onOpenSection,
@@ -325,212 +315,36 @@ private fun MainPagerScreen(
             }
         }
 
-        val haptic = LocalHapticFeedback.current
-
-        FloatingBottomBar(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-                .padding(bottom = barBottomPadding),
+        // Signature Apple iOS 26 Floating Glass Tab Dock + Detached Circular Search Orb
+        LiquidGlassFloatingDock(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            tabs = LIQUID_DOCK_TABS,
             selectedIndex = { pagerState.targetPage },
-            // Track the pager's fractional scroll 1:1 during a finger swipe; a tab *tap*
-            // (programmatic animateScrollToPage, isDragged == false) springs the pill across
-            // with the press/glass bulge instead of a flat translate.
             progress = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             isTracking = { isDragged },
-            onSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
-            backdrop = backdrop,
-            tabsCount = TAB_ITEMS.size,
-            isBlurEnabled = useBlur,
-            // 与微信首页悬浮导航栏(ReplaceNavigationBar)宽度一致: 全宽-左右16dp
-            fullWidth = true,
-            darkTheme = ThemeSettings.themeMode.resolve(),
-            colors = FloatingBottomBarDefaults.colors(
-                containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                indicatorColor = MiuixTheme.colorScheme.primary,
-                contentColor = MiuixTheme.colorScheme.onSurfaceSecondary,
-                activeContentColor = MiuixTheme.colorScheme.primary,
-            ),
-        ) {
-            // Key the fill crossfade to targetPage (same driver as the pill), not
-            // settledPage — settledPage only updates when animateScrollToPage fully
-            // finishes, so the icon would fill a beat after the pill has arrived.
-            val target = pagerState.targetPage
-            val reducedMotion = LocalReducedMotion.current
-            TAB_ITEMS.forEachIndexed { index, item ->
-                FloatingBottomBarItem(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        scope.launch { pagerState.animateScrollToPage(index) }
-                    },
-                    modifier = Modifier.defaultMinSize(minWidth = 76.dp),
-                ) {
-                    Crossfade(
-                        targetState = index == target,
-                        animationSpec = tween(if (reducedMotion) 0 else 150),
-                        label = "navIcon",
-                    ) { selected ->
-                        M3Icon(
-                            imageVector = if (selected) item.filled else item.outlined,
-                            contentDescription = item.label,
-                        )
-                    }
-                    M3Text(
-                        text = item.label,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = if (index == target) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private data class NavItem(val label: String, val outlined: ImageVector, val filled: ImageVector)
-
-private val TAB_ITEMS = listOf(
-    NavItem("功能", MaterialSymbols.Outlined.Tune, MaterialSymbols.OutlinedFilled.Tune),
-    NavItem("设置", MaterialSymbols.Outlined.Settings, MaterialSymbols.OutlinedFilled.Settings),
-)
-
-/** Legacy constant kept for compatibility; prefer [contentBottomInset] for system bar awareness. */
-val CONTENT_BOTTOM_INSET = 92.dp
-
-/** Computes dynamic bottom clearance respecting system navigation bars and optional floating bar. */
-@Composable
-internal fun contentBottomInset(hasFloatingBar: Boolean = true): Dp {
-    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
-    return SettingsUiLogic.computeBottomInsetDp(navBottomDp, hasFloatingBar).dp
-}
-
-/** Unified circular iOS 26 Liquid Glass back button across all detail/sub-screens. */
-@Composable
-internal fun SettingsBackButton(onClick: () -> Unit) {
-    val dark = ThemeSettings.themeMode.resolve()
-    val reducedMotion = LocalReducedMotion.current
-    val backdrop = LocalSettingsGlassBackdrop.current
-    val interactionState = rememberLiquidGlassInteractionState()
-    Box(
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .liquidTouchDeform(
-                    interactionState = interactionState,
-                    reducedMotion = reducedMotion,
-                    maxTiltDegrees = 5f,
-                    maxStretch = 0.06f,
-                )
-                .ios26LiquidGlass(
-                    backdrop = backdrop,
-                    dark = dark,
-                    tier = GlassTier.LENS_PILL,
-                    shape = RoundedCornerShape(999.dp),
-                    interactionState = interactionState,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = MaterialSymbols.Outlined.Arrow_back,
-                contentDescription = "返回",
-                modifier = Modifier.size(20.dp),
-                tint = MiuixTheme.colorScheme.onBackground,
-            )
-        }
-    }
-}
-
-internal val SettingsHeaderShape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
-
-// ---------------------------------------------------------------------------
-//  Shared scaffold: miuix Scaffold + collapsing TopAppBar + scrollable column
-// ---------------------------------------------------------------------------
-
-@Composable
-fun MiuixListScaffold(
-    title: String,
-    navigationIcon: @Composable (() -> Unit)? = null,
-    content: LazyListScope.() -> Unit,
-) {
-    val scrollBehavior = MiuixScrollBehavior()
-    val scene = LocalSettingsGlassBackdrop.current
-    val scrollingLayer = if (scene != null) rememberLayerBackdrop() else null
-    val headerBackdrop = if (scrollingLayer != null && scene != null) {
-        rememberCombinedBackdrop(scene, scrollingLayer)
-    } else scene
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(SettingsHeaderShape)
-                    .clipToBounds()
-                    .settingsGlassSurface(
-                        shape = SettingsHeaderShape,
-                        backdrop = headerBackdrop,
-                        tier = GlassTier.FLOATING_BAR,
-                    ),
-                color = Color.Transparent,
-                title = title,
-                scrollBehavior = scrollBehavior,
-                navigationIcon = { navigationIcon?.invoke() },
-            )
-        },
-        popupHost = {},
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .then(scrollingLayer?.let { Modifier.layerBackdrop(it) } ?: Modifier)
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 16.dp),
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-            content = content,
+            onSelected = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+            backdrop = if (sceneBackdrop != null) dockBackdrop else null,
+            onSearchClick = onOpenSearch,
         )
     }
 }
 
-// ---------------------------------------------------------------------------
-//  Grouped card: emit each row as its own LazyColumn item so the list stays
-//  virtualized, while continuous perimeter strokes make rows read as one card.
-// ---------------------------------------------------------------------------
+val CONTENT_BOTTOM_INSET = 104.dp
 
-/** Keeps long lists lazy, with a seamless grouped glass surface on each virtualized row. */
+@Composable
+internal fun contentBottomInset(hasFloatingBar: Boolean = true): Dp {
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+    return (SettingsUiLogic.computeBottomInsetDp(navBottomDp, hasFloatingBar) + if (hasFloatingBar) 12 else 0).dp
+}
+
 @Composable
 fun Modifier.groupedCardItem(index: Int, count: Int): Modifier =
     fillMaxWidth().groupedGlassSurface(index, count)
 
 // ---------------------------------------------------------------------------
-//  Shared feature row (miuix) — used by category detail, search, and sections
+//  Shared Feature Row (100% Bespoke iOS 26 Liquid Glass — Zero Miuix Controls)
 // ---------------------------------------------------------------------------
 
-/**
- * Unified feature entry that renders [FeatureRow] together with the feature's custom [BaseFeature.Ui]
- * only while its host screen is at the top of the navigation stack (preventing duplicate dialogs when
- * multiple screens remain composed simultaneously).
- */
 @Composable
 internal fun FeatureEntryRow(
     item: BaseFeature,
@@ -547,17 +361,35 @@ internal fun FeatureEntryRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeatureRow(
     item: BaseFeature,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val palette = LocalLiquidPalette.current
+
     if (item !is SwitchFeature) {
-        BasicComponent(
-            title = item.name,
-            summary = item.description.ifBlank { null },
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = item.name,
+                style = LiquidType.rowTitle,
+                color = palette.textPrimary,
+            )
+            if (item.description.isNotBlank()) {
+                Text(
+                    text = item.description,
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
+                )
+            }
+        }
         return
     }
 
@@ -570,8 +402,6 @@ fun FeatureRow(
     val helpSummary = remember(item.name, item.description) {
         FeatureUiMetadata.helpSummary(item.name, item.description)
     }
-    val dark = ThemeSettings.themeMode.resolve()
-    val scheme = MiuixTheme.colorScheme
 
     DisposableEffect(item, configKey) {
         val callback = Runnable { latestOnCheckedChange(item.isEnabled) }
@@ -580,7 +410,7 @@ fun FeatureRow(
     }
 
     fun toggle(requested: Boolean) {
-        if (!InstanceRuntime.enabled()) {
+        if (context.packageName == com.github.wekite.constants.PackageNames.WECHAT && !InstanceRuntime.enabled()) {
             showToast(context, "请先启用当前微信实例并自行重启微信")
             return
         }
@@ -597,60 +427,88 @@ fun FeatureRow(
     }
 
     val clickableItem = item as? ClickableFeature
-    BasicComponent(
-        onClick = if (clickableItem != null) {
-            {
-                runCatching { clickableItem.onClick(context) }
-                    .onFailure { WeLogger.e("SettingsActivity", "onClick failed for ${item.displayName}", it) }
-            }
-        } else {
-            { toggle(!checked) }
-        },
-        endActions = {
-            if (clickableItem == null || !clickableItem.noSwitchWidget) {
-                Switch(checked = checked, onCheckedChange = { toggle(it) })
-            }
-        },
+    val rowClick: () -> Unit = if (clickableItem != null) {
+        {
+            runCatching { clickableItem.onClick(context) }
+                .onFailure { WeLogger.e("SettingsActivity", "onClick failed for ${item.displayName}", it) }
+        }
+    } else {
+        { toggle(!checked) }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 62.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = rowClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = item.name,
                     modifier = Modifier.weight(1f, fill = false),
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = BasicComponentDefaults.titleColor().color,
+                    style = LiquidType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (clickableItem != null) {
-                    Spacer(Modifier.width(5.dp))
-                    Icon(
-                        imageVector = MaterialSymbols.Outlined.Settings,
-                        contentDescription = "可配置功能",
-                        modifier = Modifier.size(16.dp),
-                        tint = scheme.onSurfaceVariantSummary,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.accentSoft)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Outlined.Settings,
+                                contentDescription = "可配置功能",
+                                modifier = Modifier.size(12.dp),
+                                tint = palette.accent,
+                            )
+                            Text(
+                                text = "配置",
+                                style = LiquidType.micro,
+                                fontSize = 10.sp,
+                                color = palette.accent,
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.width(6.dp))
-                // 小问号帮助按钮：点击展开重点说明
+
+                // Tactile circular Liquid Glass help trigger
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (showHelp) scheme.primary.copy(alpha = 0.20f)
-                            else scheme.onSurfaceVariantSummary.copy(alpha = 0.12f),
-                        )
+                        .background(if (showHelp) palette.accentSoft else palette.recessedWell)
                         .border(
-                            width = 1.dp,
-                            color = if (showHelp) scheme.primary.copy(alpha = 0.55f)
-                            else scheme.onSurfaceVariantSummary.copy(alpha = 0.25f),
+                            width = 0.9.dp,
+                            color = if (showHelp) palette.accent.copy(alpha = 0.55f) else palette.recessedBorder,
                             shape = CircleShape,
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
+                            role = Role.Button,
                             onClick = { showHelp = !showHelp },
                         ),
                     contentAlignment = Alignment.Center,
@@ -659,50 +517,74 @@ fun FeatureRow(
                         text = "?",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (showHelp) scheme.primary else scheme.onSurfaceVariantSummary,
+                        color = if (showHelp) palette.accent else palette.textSecondary,
                     )
                 }
             }
 
             if (requiresRestart) {
-                Text(
-                    text = "需重启微信生效",
-                    fontSize = 11.sp,
-                    color = scheme.primary.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(top = 2.dp),
+                LiquidGlassBadge(
+                    text = "需重启微信",
+                    accent = palette.accent,
+                    dark = palette.isDark,
                 )
             }
 
             if (riskWarning != null) {
-                Text(
-                    text = "⚠ $riskWarning",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = if (dark) Color(0xFFFFB74D) else Color(0xFFB45309),
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.warning.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                        .border(0.75.dp, palette.warning.copy(alpha = if (palette.isDark) 0.34f else 0.22f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(palette.warning),
+                    )
+                    Text(
+                        text = riskWarning,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             AnimatedVisibility(visible = showHelp) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, end = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (dark) Color.White.copy(alpha = 0.07f)
-                            else Color(0xFF0E2A47).copy(alpha = 0.05f),
-                        )
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.recessedWell)
+                        .border(0.75.dp, palette.recessedBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     Text(
                         text = helpSummary,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = BasicComponentDefaults.summaryColor().color,
+                        style = LiquidType.rowBody,
+                        color = palette.textSecondary,
                     )
                 }
             }
+        }
+
+        if (clickableItem == null || !clickableItem.noSwitchWidget) {
+            LiquidGlassSwitch(
+                checked = checked,
+                contentDescription = item.name,
+                onCheckedChange = { toggle(it) },
+            )
         }
     }
 }

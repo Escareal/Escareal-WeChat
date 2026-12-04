@@ -2,7 +2,6 @@ package com.github.wekite.activity.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -39,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Checklist
-import com.composables.icons.materialsymbols.outlined.Close
+import com.composables.icons.materialsymbols.outlined.Chevron_right
 import com.composables.icons.materialsymbols.outlined.Info
 import com.composables.icons.materialsymbols.outlined.Search
 import com.github.wekite.features.core.BaseFeature
@@ -47,30 +49,25 @@ import com.github.wekite.features.core.ClickableFeature
 import com.github.wekite.features.core.FeaturesProvider
 import com.github.wekite.features.core.SwitchFeature
 import com.github.wekite.preferences.WePrefs
-import com.github.wekite.ui.content.MiuixSmallTitle
 import com.github.wekite.ui.content.liquid.GlassDivider
+import com.github.wekite.ui.content.liquid.GlassTier
 import com.github.wekite.ui.content.liquid.LiquidButtonStyle
 import com.github.wekite.ui.content.liquid.LiquidGlassBadge
 import com.github.wekite.ui.content.liquid.LiquidGlassButton
 import com.github.wekite.ui.content.liquid.LiquidGlassCard
 import com.github.wekite.ui.content.liquid.LiquidGlassIconWell
+import com.github.wekite.ui.content.liquid.LiquidGlassScaffold
 import com.github.wekite.ui.content.liquid.LiquidGlassSearchBar
-import com.github.wekite.ui.utils.theme.ThemeSettings
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.github.wekite.ui.content.liquid.LiquidGlassSectionHeader
+import com.github.wekite.ui.content.liquid.LiquidGlassSegmentedControl
+import com.github.wekite.ui.content.liquid.LiquidGlassStatusBanner
+import com.github.wekite.ui.content.liquid.LiquidType
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
 
-// ---------------------------------------------------------------------------
-//  Shared switch state
-// ---------------------------------------------------------------------------
-
-/** Special category shown first in the feature grid: only features currently enabled. */
+/** Special category shown for currently enabled features. */
 const val ENABLED_FEATURES_CATEGORY = "__enabled_features__"
 
-private fun isFeatureCurrentlyEnabled(feature: SwitchFeature): Boolean =
+internal fun isFeatureCurrentlyEnabled(feature: SwitchFeature): Boolean =
     WePrefs.getBoolOrDef(feature.name, feature.defaultEnabled) ||
         (feature is ClickableFeature && feature.alwaysEnabled)
 
@@ -82,10 +79,6 @@ private fun enabledFeatureItems(): List<SwitchFeature> =
         .filter(::isFeatureCurrentlyEnabled)
         .sortedBy { it.name }
 
-/**
- * Current switch state of [item], read straight from MMKV using the feature's own
- * [SwitchFeature.defaultEnabled] — the very default `SwitchFeature.startup()` applies.
- */
 @Composable
 internal fun featureChecked(item: BaseFeature): Boolean {
     val revision = SettingsFeatureToggleBus.revision
@@ -101,20 +94,45 @@ internal fun featureChecked(item: BaseFeature): Boolean {
 private data class CategoryTileSpec(
     val id: String,
     val title: String,
+    val tagline: String,
     val icon: ImageVector,
     val subtitle: String,
+    val enabledCount: Int,
+    val totalCount: Int,
     val active: Boolean,
-    val emphasized: Boolean = false,
 )
 
+private fun categoryTagline(categoryId: String): String = when (categoryId) {
+    "界面美化" -> "悬浮玻璃底栏、聊天悬浮顶栏与输入框、沉浸与自定义背景"
+    "聊天" -> "防撤回、消息增强、语音与快捷交互"
+    "去广告" -> "净化公众号、朋友圈与信息流推广"
+    "朋友圈" -> "动态防撤回、高清图片与浏览增强"
+    "小程序" -> "窗口与加载体验优化"
+    "系统与隐私" -> "权限隔离、隐私保护与底层系统辅助"
+    else -> "模块化微信功能增强"
+}
+
+internal fun categoryAccentColor(categoryId: String, dark: Boolean, fallback: Color): Color = when (categoryId) {
+    "界面美化" -> if (dark) Color(0xFF5AC8FA) else Color(0xFF007AFF)
+    "聊天" -> if (dark) Color(0xFF30D158) else Color(0xFF1F9D45)
+    "去广告" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFD97706)
+    "朋友圈" -> if (dark) Color(0xFFD49BFF) else Color(0xFF7C3AED)
+    "小程序" -> if (dark) Color(0xFF64D2FF) else Color(0xFF0284C7)
+    "系统与隐私" -> if (dark) Color(0xFF93A8FF) else Color(0xFF4338CA)
+    else -> fallback
+}
+
 // ---------------------------------------------------------------------------
-//  Page 1 — Features (search bar + adaptive two-column glass category grid)
+//  Tab 2 — Features (Asymmetric iOS 26 Liquid Glass Bento Hub)
 // ---------------------------------------------------------------------------
 
 @Composable
-fun FeaturesPager(onOpenCategory: (String) -> Unit) {
-    val instanceState = LocalInstanceEnabledState.current
-    val instanceEnabled = instanceState.enabled
+fun FeaturesPager(
+    shellMode: AppShellMode = AppShellMode.IN_WECHAT,
+    onOpenCategory: (String) -> Unit,
+) {
+    val palette = LocalLiquidPalette.current
+    val instanceEnabled = LocalInstanceEnabledState.current.enabled
     val queryState = rememberTextFieldState()
     val rawQuery = queryState.text.toString()
     val query = rawQuery.trim()
@@ -124,6 +142,7 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     val compactWidth = LocalConfiguration.current.screenWidthDp < 340
     val columns = SettingsUiLogic.categoryColumnCount(fontScale = fontScale, compactWidth = compactWidth)
+    var modeTab by remember { mutableIntStateOf(0) } // 0 = All Categories, 1 = Enabled Only
 
     val searchableItems = remember {
         FeaturesProvider.ALL_HOOK_ITEMS
@@ -131,6 +150,9 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
             .values
             .filterIsInstance<SwitchFeature>()
             .toList()
+    }
+    val enabledItems = remember(revision, searchableItems) {
+        searchableItems.filter(::isFeatureCurrentlyEnabled).sortedBy { it.name }
     }
     val filteredItems = remember(query, searchableItems) {
         if (!searching) emptyList()
@@ -141,94 +163,83 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
     }
 
     val categoryTiles = remember(revision, searchableItems) {
-        buildList {
-            for ((name, icon) in FEATURE_CATEGORIES) {
-                val categoryFeatures = FeaturesProvider.ALL_HOOK_ITEMS.filter { name in it.categories }
-                val enabledCount = categoryFeatures
-                    .filterIsInstance<SwitchFeature>()
-                    .count(::isFeatureCurrentlyEnabled)
-                val metrics = SettingsUiLogic.summarizeCategory(categoryFeatures.size, enabledCount)
-                add(
-                    CategoryTileSpec(
-                        id = name,
-                        title = name,
-                        icon = icon,
-                        subtitle = metrics.subtitle,
-                        active = metrics.hasEnabled,
-                    ),
-                )
-            }
+        FEATURE_CATEGORIES.map { (name, icon) ->
+            val categoryFeatures = FeaturesProvider.ALL_HOOK_ITEMS.filter { name in it.categories }
+            val enabledCount = categoryFeatures
+                .filterIsInstance<SwitchFeature>()
+                .count(::isFeatureCurrentlyEnabled)
+            val metrics = SettingsUiLogic.summarizeCategory(categoryFeatures.size, enabledCount)
+            CategoryTileSpec(
+                id = name,
+                title = name,
+                tagline = categoryTagline(name),
+                icon = icon,
+                subtitle = metrics.subtitle,
+                enabledCount = enabledCount,
+                totalCount = categoryFeatures.size,
+                active = metrics.hasEnabled,
+            )
         }
     }
 
-    // A back press while searching clears the query first (after the IME's own
-    // back has dismissed the keyboard) rather than exiting the module settings.
     BackHandler(enabled = rawQuery.isNotEmpty()) { queryState.clearText() }
 
-    MiuixListScaffold(title = "功能") {
-        item {
+    LiquidGlassScaffold(
+        title = "功能",
+        subtitle = "共 ${searchableItems.size} 项模块 · ${enabledItems.size} 项已启用",
+        bottomInset = bottomInset,
+    ) {
+        item(key = "features_search_bar") {
             LiquidGlassSearchBar(
                 state = queryState,
                 placeholder = "搜索功能名称或说明",
                 onClear = { queryState.clearText() },
-                modifier = Modifier.padding(top = 12.dp),
             )
         }
 
-        if (!instanceEnabled) {
-            item {
-                LiquidGlassCard(
-                    Modifier
-                        .padding(top = 12.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Outlined.Info,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MiuixTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "当前微信实例功能开关已停用。前往「设置」启用当前实例并自行重启微信后即可调整功能。",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
+        if (shellMode == AppShellMode.IN_WECHAT && !instanceEnabled) {
+            item(key = "features_disabled_notice") {
+                Spacer(Modifier.height(12.dp))
+                LiquidGlassStatusBanner(
+                    text = "当前微信实例总开关已停用。前往「概览」开启并重启微信后即可生效。",
+                    accent = palette.warning,
+                    icon = MaterialSymbols.Outlined.Info,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+
+        if (!searching) {
+            item(key = "features_mode_segment") {
+                Spacer(Modifier.height(12.dp))
+                LiquidGlassSegmentedControl(
+                    options = listOf("全部分类", "已启用 (${enabledItems.size})"),
+                    selectedIndex = modeTab,
+                    onSelect = { modeTab = it },
+                )
             }
         }
 
         if (searching) {
-            item {
-                MiuixSmallTitle(
-                    text = if (filteredItems.isEmpty()) "搜索结果" else "找到 ${filteredItems.size} 项功能",
-                    modifier = Modifier.padding(top = 8.dp),
+            item(key = "search_header") {
+                LiquidGlassSectionHeader(
+                    title = if (filteredItems.isEmpty()) "搜索结果" else "找到 ${filteredItems.size} 项匹配功能",
                 )
             }
             if (filteredItems.isEmpty()) {
-                item {
+                item(key = "search_empty") {
                     EmptyStateGlassCard(
                         icon = MaterialSymbols.Outlined.Search,
-                        title = "未找到与「${query.trim()}」匹配的功能",
+                        title = "未找到与「$query」匹配的功能",
                         subtitle = "尝试更换关键词，或清除搜索查看全部分类。",
                         actionLabel = "清除搜索",
                         onAction = { queryState.clearText() },
                     )
                 }
             } else {
-                itemsIndexed(filteredItems, key = { _, item -> item.name }) { index, item ->
+                itemsIndexed(filteredItems, key = { _, item -> "s_${item.name}" }) { index, item ->
                     Column(
-                        modifier = Modifier
-                            .then(if (index == 0) Modifier.padding(top = 4.dp) else Modifier)
-                            .groupedCardItem(index, filteredItems.size),
+                        modifier = Modifier.groupedCardItem(index, filteredItems.size),
                     ) {
                         FeatureEntryRow(
                             item = item,
@@ -236,14 +247,63 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
                             onCheckedChange = { SettingsFeatureToggleBus.notifyChanged() },
                         )
                         if (index < filteredItems.lastIndex) {
-                            GlassDivider()
+                            GlassDivider(horizontalPadding = 18.dp)
+                        }
+                    }
+                }
+            }
+        } else if (modeTab == 1) {
+            if (enabledItems.isEmpty()) {
+                item(key = "enabled_empty") {
+                    Spacer(Modifier.height(14.dp))
+                    EmptyStateGlassCard(
+                        icon = MaterialSymbols.Outlined.Checklist,
+                        title = "当前没有已启用的功能",
+                        subtitle = "切换到「全部分类」开启需要的功能后，它们会集中展示在这里。",
+                        actionLabel = "查看全部分类",
+                        onAction = { modeTab = 0 },
+                    )
+                }
+            } else {
+                item(key = "enabled_header") {
+                    LiquidGlassSectionHeader(title = "正在运行 · ${enabledItems.size} 项")
+                }
+                itemsIndexed(enabledItems, key = { _, item -> "e_${item.name}" }) { index, item ->
+                    Column(
+                        modifier = Modifier.groupedCardItem(index, enabledItems.size),
+                    ) {
+                        FeatureEntryRow(
+                            item = item,
+                            checked = featureChecked(item),
+                            onCheckedChange = { SettingsFeatureToggleBus.notifyChanged() },
+                        )
+                        if (index < enabledItems.lastIndex) {
+                            GlassDivider(horizontalPadding = 18.dp)
                         }
                     }
                 }
             }
         } else {
-            for (rowTiles in categoryTiles.chunked(columns)) {
-                item(key = rowTiles.joinToString("|") { it.id }) {
+            // Sculptural Asymmetric Bento:
+            // 1) Full-width Hero Card for 界面美化
+            val heroTile = categoryTiles.firstOrNull()
+            val middleTiles = if (categoryTiles.size > 2) categoryTiles.subList(1, categoryTiles.lastIndex) else categoryTiles.drop(1)
+            val tailTile = if (categoryTiles.size > 2) categoryTiles.last() else null
+
+            if (heroTile != null) {
+                item(key = "hero_${heroTile.id}") {
+                    Spacer(Modifier.height(14.dp))
+                    WideCategoryHeroGlassCard(
+                        tile = heroTile,
+                        emphasized = true,
+                        onClick = { onOpenCategory(heroTile.id) },
+                    )
+                }
+            }
+
+            // 2) Balanced 2-column Bento Grid for Chat / Ads / Moments / MiniProgram
+            for (rowTiles in middleTiles.chunked(columns)) {
+                item(key = "row_${rowTiles.joinToString("|") { it.id }}") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -264,20 +324,101 @@ fun FeaturesPager(onOpenCategory: (String) -> Unit) {
                     }
                 }
             }
-        }
 
-        item { Spacer(Modifier.height(bottomInset)) }
+            // 3) Full-width Footer Bento Card for 系统与隐私
+            if (tailTile != null) {
+                item(key = "tail_${tailTile.id}") {
+                    Spacer(Modifier.height(12.dp))
+                    WideCategoryHeroGlassCard(
+                        tile = tailTile,
+                        emphasized = false,
+                        onClick = { onOpenCategory(tailTile.id) },
+                    )
+                }
+            }
+        }
     }
 }
 
-private fun categoryAccentColor(categoryId: String, dark: Boolean, fallback: Color): Color = when (categoryId) {
-    "界面美化" -> if (dark) Color(0xFF5AC8FA) else Color(0xFF007AFF)
-    "聊天" -> if (dark) Color(0xFF30D158) else Color(0xFF1F9D45)
-    "去广告" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFD97706)
-    "朋友圈" -> if (dark) Color(0xFFD49BFF) else Color(0xFF7C3AED)
-    "小程序" -> if (dark) Color(0xFF64D2FF) else Color(0xFF0284C7)
-    "系统与隐私" -> if (dark) Color(0xFF93A8FF) else Color(0xFF4338CA)
-    else -> fallback
+@Composable
+private fun WideCategoryHeroGlassCard(
+    tile: CategoryTileSpec,
+    emphasized: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalLiquidPalette.current
+    val accent = categoryAccentColor(tile.id, palette.isDark, palette.accent)
+    val wash = if (emphasized) {
+        Brush.linearGradient(
+            listOf(
+                accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f),
+                Color.Transparent,
+            ),
+        )
+    } else {
+        Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        onClick = onClick,
+        tier = GlassTier.SHEET,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(wash)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            LiquidGlassIconWell(
+                icon = tile.icon,
+                accent = accent,
+                dark = palette.isDark,
+                size = 48.dp,
+                iconSize = 25.dp,
+                cornerRadius = 12.dp,
+                active = true,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = tile.title,
+                        style = LiquidType.cardTitle,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    LiquidGlassBadge(
+                        text = "${tile.enabledCount}/${tile.totalCount}",
+                        accent = if (tile.active) accent else palette.textTertiary,
+                        dark = palette.isDark,
+                        showDot = tile.active,
+                    )
+                }
+                Text(
+                    text = tile.tagline,
+                    style = LiquidType.rowBody,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = MaterialSymbols.Outlined.Chevron_right,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = palette.textTertiary,
+            )
+        }
+    }
 }
 
 @Composable
@@ -286,9 +427,8 @@ private fun CategoryGlassTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val dark = ThemeSettings.themeMode.resolve()
-    val scheme = MiuixTheme.colorScheme
-    val accent = categoryAccentColor(tile.id, dark, scheme.primary)
+    val palette = LocalLiquidPalette.current
+    val accent = categoryAccentColor(tile.id, palette.isDark, palette.accent)
 
     LiquidGlassCard(
         modifier = modifier.semantics(mergeDescendants = true) {},
@@ -297,7 +437,7 @@ private fun CategoryGlassTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 134.dp)
+                .defaultMinSize(minHeight = 136.dp)
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -309,20 +449,18 @@ private fun CategoryGlassTile(
                 LiquidGlassIconWell(
                     icon = tile.icon,
                     accent = accent,
-                    dark = dark,
+                    dark = palette.isDark,
                     size = 44.dp,
                     iconSize = 23.dp,
                     cornerRadius = 12.dp,
-                    active = tile.active || tile.emphasized,
+                    active = tile.active,
                 )
-                if (tile.active) {
-                    LiquidGlassBadge(
-                        text = "已启用",
-                        accent = accent,
-                        dark = dark,
-                        showDot = true,
-                    )
-                }
+                LiquidGlassBadge(
+                    text = "${tile.enabledCount}/${tile.totalCount}",
+                    accent = if (tile.active) accent else palette.textTertiary,
+                    dark = palette.isDark,
+                    showDot = tile.active,
+                )
             }
 
             Spacer(Modifier.height(14.dp))
@@ -330,21 +468,20 @@ private fun CategoryGlassTile(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = tile.title,
+                    style = LiquidType.cardTitle,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onBackground,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = tile.subtitle,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    fontSize = 12.sp,
-                    color = if (tile.active) {
-                        if (dark) Color(0xFFE2EEFF) else Color(0xFF1E3A5F)
-                    } else {
-                        scheme.onSurfaceVariantSummary
-                    },
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = palette.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -361,7 +498,8 @@ internal fun EmptyStateGlassCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    LiquidGlassCard(Modifier.padding(top = 12.dp)) {
+    val palette = LocalLiquidPalette.current
+    LiquidGlassCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -369,24 +507,27 @@ internal fun EmptyStateGlassCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            LiquidGlassIconWell(
+                icon = icon,
+                accent = palette.accent,
+                dark = palette.isDark,
+                size = 48.dp,
+                iconSize = 24.dp,
+                cornerRadius = 14.dp,
+                active = false,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground,
+                style = LiquidType.cardTitle,
+                fontSize = 16.sp,
+                color = palette.textPrimary,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = LiquidType.rowBody,
+                color = palette.textSecondary,
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
@@ -402,76 +543,171 @@ internal fun EmptyStateGlassCard(
 }
 
 // ---------------------------------------------------------------------------
-//  Category detail
+//  Category Detail Screen (Detached Floating Glass Header + Filter + Rows)
 // ---------------------------------------------------------------------------
 
 @Composable
 fun CategoryDetailScreen(categoryName: String, onBack: () -> Unit) {
+    val palette = LocalLiquidPalette.current
     val bottomInset = contentBottomInset(hasFloatingBar = false)
     val revision = SettingsFeatureToggleBus.revision
-    val items = remember(categoryName, revision) {
+    var filterTab by remember { mutableIntStateOf(0) } // 0 = All, 1 = Enabled Only
+
+    val allItems = remember(categoryName, revision) {
         if (categoryName == ENABLED_FEATURES_CATEGORY) {
             enabledFeatureItems()
         } else {
-            // 置顶项排第一（KSP 生成顺序无法用命名控制，见 BaseFeature.pinnedFirst）；
-            // sortedByDescending 是稳定排序 ⇒ 其余项保持原顺序。
             FeaturesProvider.ALL_HOOK_ITEMS
                 .filter { categoryName in it.categories }
                 .sortedByDescending { it.pinnedFirst }
         }
     }
-    val enabledCount = remember(items, revision) {
-        items.filterIsInstance<SwitchFeature>().count(::isFeatureCurrentlyEnabled)
+    val enabledCount = remember(allItems, revision) {
+        allItems.filterIsInstance<SwitchFeature>().count(::isFeatureCurrentlyEnabled)
+    }
+    val displayedItems = remember(allItems, filterTab, revision) {
+        if (filterTab == 1 && categoryName != ENABLED_FEATURES_CATEGORY) {
+            allItems.filter { it is SwitchFeature && isFeatureCurrentlyEnabled(it) }
+        } else {
+            allItems
+        }
     }
 
-    MiuixListScaffold(
-        title = if (categoryName == ENABLED_FEATURES_CATEGORY) "已启用功能" else categoryName,
-        navigationIcon = { SettingsBackButton(onClick = onBack) },
+    val screenTitle = if (categoryName == ENABLED_FEATURES_CATEGORY) "已启用功能" else categoryName
+    val screenSubtitle = if (categoryName == ENABLED_FEATURES_CATEGORY) {
+        "共 ${allItems.size} 项正在运行"
+    } else {
+        "${SettingsUiLogic.summarizeCategory(allItems.size, enabledCount).subtitle} · ${categoryTagline(categoryName)}"
+    }
+
+    LiquidGlassScaffold(
+        title = screenTitle,
+        subtitle = screenSubtitle,
+        onBack = onBack,
+        bottomInset = bottomInset,
     ) {
-        if (items.isEmpty()) {
-            item {
+        if (categoryName != ENABLED_FEATURES_CATEGORY && allItems.isNotEmpty()) {
+            item(key = "cat_filter") {
+                LiquidGlassSegmentedControl(
+                    options = listOf("全部 (${allItems.size})", "已启用 ($enabledCount)"),
+                    selectedIndex = filterTab,
+                    onSelect = { filterTab = it },
+                )
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+
+        if (displayedItems.isEmpty()) {
+            item(key = "cat_empty") {
                 EmptyStateGlassCard(
                     icon = MaterialSymbols.Outlined.Checklist,
-                    title = if (categoryName == ENABLED_FEATURES_CATEGORY) "当前没有已启用的功能" else "当前分类暂无功能",
-                    subtitle = if (categoryName == ENABLED_FEATURES_CATEGORY) {
+                    title = if (filterTab == 1 || categoryName == ENABLED_FEATURES_CATEGORY) "当前没有已启用的功能" else "当前分类暂无功能",
+                    subtitle = if (filterTab == 1) {
+                        "切回「全部」即可开启该分类下的功能。"
+                    } else if (categoryName == ENABLED_FEATURES_CATEGORY) {
                         "在功能分类中开启需要的功能后，它们会集中展示在这里。"
                     } else {
                         "该分类目前没有可配置的开关项。"
                     },
+                    actionLabel = if (filterTab == 1) "显示全部" else null,
+                    onAction = if (filterTab == 1) { { filterTab = 0 } } else null,
                 )
             }
-            item { Spacer(Modifier.height(bottomInset)) }
-            return@MiuixListScaffold
+            return@LiquidGlassScaffold
         }
 
-        item {
-            MiuixSmallTitle(
-                text = if (categoryName == ENABLED_FEATURES_CATEGORY) {
-                    "共启用 ${items.size} 项功能"
-                } else {
-                    SettingsUiLogic.summarizeCategory(items.size, enabledCount).subtitle
-                },
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-
-        itemsIndexed(items, key = { _, item -> item.name }) { index, item ->
+        itemsIndexed(displayedItems, key = { _, item -> item.name }) { index, item ->
             Column(
-                modifier = Modifier
-                    .then(if (index == 0) Modifier.padding(top = 4.dp) else Modifier)
-                    .groupedCardItem(index, items.size),
+                modifier = Modifier.groupedCardItem(index, displayedItems.size),
             ) {
                 FeatureEntryRow(
                     item = item,
                     checked = featureChecked(item),
                     onCheckedChange = { SettingsFeatureToggleBus.notifyChanged() },
                 )
-                if (index < items.lastIndex) {
-                    GlassDivider()
+                if (index < displayedItems.lastIndex) {
+                    GlassDivider(horizontalPadding = 16.dp)
                 }
             }
         }
+    }
+}
 
-        item { Spacer(Modifier.height(bottomInset)) }
+// ---------------------------------------------------------------------------
+//  Global Search Screen (Launched from the detached iOS 26 Search Orb!)
+// ---------------------------------------------------------------------------
+
+@Composable
+fun GlobalSearchScreen(onBack: () -> Unit) {
+    val bottomInset = contentBottomInset(hasFloatingBar = false)
+    val queryState = rememberTextFieldState()
+    val rawQuery = queryState.text.toString()
+    val query = rawQuery.trim()
+    val revision = SettingsFeatureToggleBus.revision
+
+    val searchableItems = remember {
+        FeaturesProvider.ALL_HOOK_ITEMS
+            .associateBy { it.name }
+            .values
+            .filterIsInstance<SwitchFeature>()
+            .sortedBy { it.name }
+    }
+    val matches = remember(query, searchableItems, revision) {
+        if (query.isBlank()) searchableItems.take(24)
+        else searchableItems.filter {
+            it.name.contains(query, ignoreCase = true) ||
+                it.description.contains(query, ignoreCase = true) ||
+                it.categories.any { c -> c.contains(query, ignoreCase = true) }
+        }
+    }
+
+    BackHandler(enabled = rawQuery.isNotEmpty()) { queryState.clearText() }
+
+    LiquidGlassScaffold(
+        title = "搜索",
+        subtitle = if (query.isBlank()) "快速查找任意功能开关或配置项" else "找到 ${matches.size} 项匹配结果",
+        onBack = onBack,
+        bottomInset = bottomInset,
+    ) {
+        item(key = "global_search_input") {
+            LiquidGlassSearchBar(
+                state = queryState,
+                placeholder = "输入功能名称、分类或关键词",
+                onClear = { queryState.clearText() },
+            )
+            Spacer(Modifier.height(14.dp))
+        }
+
+        if (matches.isEmpty()) {
+            item(key = "global_search_empty") {
+                EmptyStateGlassCard(
+                    icon = MaterialSymbols.Outlined.Search,
+                    title = "未找到「$query」",
+                    subtitle = "尝试输入更简短的关键词，例如「防撤回」「广告」「背景」。",
+                    actionLabel = "清除关键词",
+                    onAction = { queryState.clearText() },
+                )
+            }
+        } else {
+            item(key = "global_search_section") {
+                LiquidGlassSectionHeader(
+                    title = if (query.isBlank()) "常用与全部功能" else "匹配功能 · ${matches.size} 项",
+                )
+            }
+            itemsIndexed(matches, key = { _, item -> "gs_${item.name}" }) { index, item ->
+                Column(
+                    modifier = Modifier.groupedCardItem(index, matches.size),
+                ) {
+                    FeatureEntryRow(
+                        item = item,
+                        checked = featureChecked(item),
+                        onCheckedChange = { SettingsFeatureToggleBus.notifyChanged() },
+                    )
+                    if (index < matches.lastIndex) {
+                        GlassDivider(horizontalPadding = 18.dp)
+                    }
+                }
+            }
+        }
     }
 }
