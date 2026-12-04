@@ -3,8 +3,10 @@ package com.github.wekite.ui.utils
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.view.View
 import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentSize
@@ -39,6 +41,14 @@ fun showComposeDialog(
         window!!.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             requestFeature(Window.FEATURE_NO_TITLE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val lp = attributes
+                    lp.blurBehindRadius = 36
+                    attributes = lp
+                }
+            }
         }
 
         setCancelable(directlyDismissable)
