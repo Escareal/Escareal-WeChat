@@ -3,3 +3,4 @@ id: escareal_wechat
 name: Escareal WeChat
 summary: Open-source (GPL-3.0) WeChat enhancement module with Apple iOS 26 Liquid Glass UI and multi-user/clone support.
 description: README.md
+license: GPL-3.0
