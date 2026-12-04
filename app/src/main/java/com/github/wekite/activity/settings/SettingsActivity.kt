@@ -199,7 +199,6 @@ fun EscarealLiquidApp(
 ) {
     val activity = LocalComponentActivity.current
     val instanceState = remember { InstanceEnabledStateHolder(runCatching { InstanceRuntime.enabled() }.getOrDefault(true)) }
-    var welcomeDismissedForSession by rememberSaveable { mutableStateOf(skipWelcome) }
 
     DisposableEffect(activity, instanceState) {
         val observer = LifecycleEventObserver { _, event ->
@@ -225,10 +224,7 @@ fun EscarealLiquidApp(
             CompositionLocalProvider(LocalIsTopSettingsScreen provides isTopScreen) {
                 LiquidSettingsScene(darkOverride = darkOverride) {
                     if (screen == SettingsNavTarget.Main && !skipWelcome) {
-                        ProjectWelcomeDialog(
-                            dismissedForSession = welcomeDismissedForSession,
-                            onDismissForSession = { welcomeDismissedForSession = true },
-                        )
+                        ProjectWelcomeDialog(onDecline = onFinish)
                     }
                     when (screen) {
                         SettingsNavTarget.Main -> MainLiquidPagerScreen(

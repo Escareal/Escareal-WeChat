@@ -20,11 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,33 +81,49 @@ private val ANNOUNCEMENT_ITEMS = listOf(
     ),
 )
 
+private const val WELCOME_READ_COUNTDOWN_SECONDS = 10
+
 /**
  * First-entry open-source authorization & announcement modal built on LiquidGlassModal.
+ * Enforces a 10-second reading countdown and exits the screen if declined.
  */
 @Composable
 internal fun ProjectWelcomeDialog(
-    dismissedForSession: Boolean,
-    onDismissForSession: () -> Unit,
+    onDecline: () -> Unit,
 ) {
     var acknowledged by rememberSaveable {
         mutableStateOf(WePrefs.getBoolOrFalse(SettingsUiLogic.WELCOME_ACK_PREF_KEY))
     }
 
-    if (!SettingsUiLogic.shouldShowWelcomeDialog(acknowledged, dismissedForSession)) return
+    if (!SettingsUiLogic.shouldShowWelcomeDialog(acknowledged, dismissedForSession = false)) return
 
     val context = LocalContext.current
     val palette = LocalLiquidPalette.current
     val stackButtons = SettingsUiLogic.shouldStackDialogButtons(LocalDensity.current.fontScale)
     var copiedGroup by remember { mutableStateOf(false) }
     var agreed by rememberSaveable { mutableStateOf(false) }
+    var remainingSeconds by rememberSaveable { mutableIntStateOf(WELCOME_READ_COUNTDOWN_SECONDS) }
+
+    LaunchedEffect(Unit) {
+        while (remainingSeconds > 0) {
+            delay(1000L)
+            remainingSeconds = (remainingSeconds - 1).coerceAtLeast(0)
+        }
+    }
+
+    val canAuthorize = remainingSeconds == 0 && agreed
 
     LiquidGlassModal(
         show = true,
         title = "Escareal WeChat",
-        subtitle = "请先阅读开源公告并确认授权后再使用",
+        subtitle = if (remainingSeconds > 0) {
+            "请先完整阅读开源公告（剩余 ${remainingSeconds}s）并确认授权"
+        } else {
+            "请确认勾选授权协议后再继续使用"
+        },
         dismissOnClickOutside = false,
         dismissOnBackPress = false,
-        onDismissRequest = onDismissForSession,
+        onDismissRequest = {},
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -287,12 +306,29 @@ internal fun ProjectWelcomeDialog(
         }
 
         val onAuthorize: () -> Unit = {
-            if (!agreed) {
-                Toast.makeText(context, "请先勾选同意以上开源协议与免责声明", Toast.LENGTH_SHORT).show()
-            } else {
-                WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
-                acknowledged = true
+            when {
+                remainingSeconds > 0 -> {
+                    Toast.makeText(context, "请先阅读公告，剩余 ${remainingSeconds} 秒", Toast.LENGTH_SHORT).show()
+                }
+                !agreed -> {
+                    Toast.makeText(context, "请先勾选同意以上开源协议与免责声明", Toast.LENGTH_SHORT).show()
+                }
+                else -> {
+                    WePrefs.putBool(SettingsUiLogic.WELCOME_ACK_PREF_KEY, true)
+                    acknowledged = true
+                }
             }
+        }
+
+        val handleDecline: () -> Unit = {
+            Toast.makeText(context, "未同意使用协议，已退出设置", Toast.LENGTH_SHORT).show()
+            onDecline()
+        }
+
+        val agreeLabel = if (remainingSeconds > 0) {
+            if (stackButtons) "同意并授权使用 (${remainingSeconds}s)" else "同意 (${remainingSeconds}s)"
+        } else {
+            if (stackButtons) "同意并授权使用" else "同意并继续"
         }
 
         if (stackButtons) {
@@ -301,15 +337,15 @@ internal fun ProjectWelcomeDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LiquidGlassButton(
-                    text = "同意并授权使用",
+                    text = agreeLabel,
                     onClick = onAuthorize,
-                    enabled = agreed,
+                    enabled = canAuthorize,
                     style = LiquidButtonStyle.PRIMARY,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LiquidGlassButton(
-                    text = "暂不同意",
-                    onClick = onDismissForSession,
+                    text = "暂不同意并退出",
+                    onClick = handleDecline,
                     style = LiquidButtonStyle.SECONDARY,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -321,14 +357,14 @@ internal fun ProjectWelcomeDialog(
             ) {
                 LiquidGlassButton(
                     text = "暂不同意",
-                    onClick = onDismissForSession,
+                    onClick = handleDecline,
                     style = LiquidButtonStyle.SECONDARY,
                     modifier = Modifier.weight(1f),
                 )
                 LiquidGlassButton(
-                    text = "同意并继续",
+                    text = agreeLabel,
                     onClick = onAuthorize,
-                    enabled = agreed,
+                    enabled = canAuthorize,
                     style = LiquidButtonStyle.PRIMARY,
                     modifier = Modifier.weight(1f),
                 )
