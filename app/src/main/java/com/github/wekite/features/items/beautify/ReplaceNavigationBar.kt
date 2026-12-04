@@ -36,6 +36,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,10 +75,11 @@ import com.github.wekite.preferences.WePrefs.Companion.prefOption
 import com.github.wekite.ui.content.AlertDialogContent
 import com.github.wekite.ui.content.Button
 import com.github.wekite.ui.content.DefaultColumn
-import com.github.wekite.ui.content.FloatingBottomBar
-import com.github.wekite.ui.content.FloatingBottomBarDefaults
-import com.github.wekite.ui.content.FloatingBottomBarItem
 import com.github.wekite.ui.content.TextButton
+import com.github.wekite.ui.content.liquid.LiquidDockTab
+import com.github.wekite.ui.content.liquid.LiquidGlassFloatingDock
+import com.github.wekite.ui.content.liquid.LocalLiquidPalette
+import com.github.wekite.ui.content.liquid.rememberLiquidPalette
 import com.github.wekite.ui.content.rememberViewBackdrop
 import com.github.wekite.ui.content.dialogSliderColors
 import com.github.wekite.ui.content.dialogSwitchColors
@@ -112,12 +114,15 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
         NavItem(MaterialSymbols.Outlined.Person, MaterialSymbols.OutlinedFilled.Person, "我")
     )
 
+    @Stable
+    private val DOCK_TABS = TAB_ITEMS.map { LiquidDockTab(it.label, it.outlined, it.filled) }
+
     private var useFloating by prefOption("nav_bar_use_floating", true)
     private var useBackdrop by prefOption("nav_bar_use_backdrop", true)
     private var animatePageChange by prefOption("nav_bar_animate_page_change", true)
     private var showFinderBadge by prefOption("nav_bar_show_finder_badge", true)
     private var hideLabels by prefOption("nav_bar_hide_labels", false)
-    private var blurRadius by prefOption("nav_bar_blur_radius", 14)
+    private var blurRadius by prefOption("nav_bar_blur_radius", 6)
 
     private const val MIN_BLUR_RADIUS = 0
     private const val MAX_BLUR_RADIUS = 40
@@ -438,127 +443,70 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
                                 }
                             }
                         } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                FloatingBottomBar(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {},
-                                        )
-                                        .padding(
-                                            bottom = 12.dp + WindowInsets.navigationBars.asPaddingValues()
-                                                .calculateBottomPadding()
-                                        ),
-                                    // Telegram 风格: 横跨大部分屏幕宽度、更矮的悬浮胶囊
-                                    fullWidth = true,
-                                    // Spring target: on a tap this is the tapped tab, so the
-                                    // pill bulges and slides across. During a swipe the gate
-                                    // below hands position control to `progress` instead.
-                                    selectedIndex = { targetIndex },
-                                    // Drive the indicator from the pager's live fractional
-                                    // scroll position so the pill tracks the content 1:1 in
-                                    // both directions, like the non-floating bar's crossfade.
-                                    progress = { selectedIndex + scrollOffsetState.floatValue },
-                                    isTracking = { isSwipingState.value },
-                                    onSelected = { navigateToTabAnimated(it) },
-                                    // In glass mode the pill covers the selected tab and eats
-                                    // the tap before the item's onClick can run, so tapping /
-                                    // double-tapping the current tab (e.g. Home) would do
-                                    // nothing. Route that tap through the same haptic + tab
-                                    // handler the items use, restoring double-tap-to-next-unread.
-                                    onTabReselected = { index ->
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                        onTabClicked(index)
-                                    },
-                                    // Long-pressing the "发现" tab while it is already selected:
-                                    // the pill sits on top and eats the event, so the item's
-                                    // onLongPress modifier never fires — forward it here instead.
-                                    onTabReselectedLongPress = { index ->
-                                        if (index == 2) openImproveSnsTimeline()
-                                    },
-                                    // Sample WeChat's real content (native ViewPager) into the
-                                    // glass. rememberLayerBackdrop would only capture Compose
-                                    // pixels, of which there are none behind this overlay bar.
-                                    backdrop = rememberViewBackdrop(viewPager),
-                                    tabsCount = TAB_ITEMS.size,
-                                    isBlurEnabled = useBackdrop,
-                                    blurRadius = blurRadius.dp,
-                                    colors = FloatingBottomBarDefaults.colors(
-                                        containerColor = backgroundColor,
-                                        indicatorColor = activeColor,
-                                        contentColor = inactiveColor,
-                                        activeContentColor = activeColor
-                                    )
+                            val dockPalette = rememberLiquidPalette(
+                                dark = isDark,
+                                accentOverride = if (customIntoWechat) activeColor else null,
+                            )
+                            CompositionLocalProvider(LocalLiquidPalette provides dockPalette) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    TAB_ITEMS.forEachIndexed { index, item ->
-                                        val isSelected = index == settledIndex
-
-                                        FloatingBottomBarItem(
-                                            onClick = {
-                                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                                onTabClicked(index)
-                                            },
-                                            modifier = Modifier
-                                                .then(if (index == 2) Modifier.onLongPress(openImproveSnsTimeline) else Modifier)
-                                                .defaultMinSize(minWidth = 76.dp)
-                                        ) {
-                                            BadgedBox(
-                                                badge = {
-                                                    if (index == 0 && unreadCount > 0) {
-                                                        Badge(containerColor = Color(0xFFFF3B30)) {
-                                                            Text(
-                                                                if (unreadCount <= 99) unreadCount.toString() else "99+",
-                                                                color = Color.White, fontSize = 10.sp
-                                                            )
-                                                        }
-                                                    } else if (index == 1 && contactUnreadCount > 0) {
-                                                        Badge(containerColor = Color(0xFFFF3B30)) {
-                                                            Text(
-                                                                if (contactUnreadCount <= 99) contactUnreadCount.toString() else "99+",
-                                                                color = Color.White, fontSize = 10.sp
-                                                            )
-                                                        }
-                                                    } else if (index == 2 && showFinderBadge) {
-                                                        if (finderUnreadCount > 0) {
-                                                            Badge(containerColor = Color(0xFFFF3B30)) {
-                                                                Text(
-                                                                    if (finderUnreadCount <= 99) finderUnreadCount.toString() else "99+",
-                                                                    color = Color.White, fontSize = 10.sp
-                                                                )
-                                                            }
-                                                        } else if (showFinderDot) {
-                                                            Badge(containerColor = Color(0xFFFF3B30))
-                                                        }
-                                                    }
-                                                }
-                                            ) {
-                                                Crossfade(
-                                                    targetState = isSelected,
-                                                    animationSpec = tween(200),
-                                                    label = "navIconFloating"
-                                                ) { selected ->
-                                                    Icon(
-                                                        imageVector = if (selected) item.filled else item.outlined,
-                                                        contentDescription = item.label
+                                    LiquidGlassFloatingDock(
+                                        tabs = DOCK_TABS,
+                                        selectedIndex = { targetIndex },
+                                        progress = { selectedIndex + scrollOffsetState.floatValue },
+                                        isTracking = { isSwipingState.value },
+                                        onSelected = { navigateToTabAnimated(it) },
+                                        onTabReselected = { index ->
+                                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                            onTabClicked(index)
+                                        },
+                                        onTabReselectedLongPress = { index ->
+                                            if (index == 2) openImproveSnsTimeline()
+                                        },
+                                        onTabLongPress = { index ->
+                                            if (index == 2) openImproveSnsTimeline()
+                                        },
+                                        backdrop = rememberViewBackdrop(viewPager),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = {},
+                                            ),
+                                        isBlurEnabled = useBackdrop,
+                                        blurRadiusOverride = blurRadius.dp,
+                                        hideLabels = hideLabels,
+                                        tabBadge = { index ->
+                                            if (index == 0 && unreadCount > 0) {
+                                                Badge(containerColor = Color(0xFFFF3B30)) {
+                                                    Text(
+                                                        if (unreadCount <= 99) unreadCount.toString() else "99+",
+                                                        color = Color.White, fontSize = 10.sp
                                                     )
                                                 }
+                                            } else if (index == 1 && contactUnreadCount > 0) {
+                                                Badge(containerColor = Color(0xFFFF3B30)) {
+                                                    Text(
+                                                        if (contactUnreadCount <= 99) contactUnreadCount.toString() else "99+",
+                                                        color = Color.White, fontSize = 10.sp
+                                                    )
+                                                }
+                                            } else if (index == 2 && showFinderBadge) {
+                                                if (finderUnreadCount > 0) {
+                                                    Badge(containerColor = Color(0xFFFF3B30)) {
+                                                        Text(
+                                                            if (finderUnreadCount <= 99) finderUnreadCount.toString() else "99+",
+                                                            color = Color.White, fontSize = 10.sp
+                                                        )
+                                                    }
+                                                } else if (showFinderDot) {
+                                                    Badge(containerColor = Color(0xFFFF3B30))
+                                                }
                                             }
-                                            if (!hideLabels) {
-                                                Text(
-                                                    text = item.label,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 14.sp,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Visible
-                                                )
-                                            }
-                                        }
-                                    }
+                                        },
+                                    )
                                 }
                             }
                         }

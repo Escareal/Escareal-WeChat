@@ -186,7 +186,9 @@ object FloatingChatFooter : ClickableFeature(), IResolveDex {
         }
         footer.clipToOutline = true
         footer.elevation = elevationDp * density
-        FloatingChatCardVisuals.applyDarkSurface(footer, cornerRadiusDp)
+        FloatingChatCardVisuals.applyLiquidGlassSurface(footer, cornerRadiusDp) {
+            (footer.height - offscreenHeight(footer)).coerceAtLeast(1)
+        }
         trackOutlineWhileScrolling(footer)
         WeLogger.d(TAG, "applied drawing style: corner=${cornerRadiusDp}dp elev=${elevationDp}dp")
     }

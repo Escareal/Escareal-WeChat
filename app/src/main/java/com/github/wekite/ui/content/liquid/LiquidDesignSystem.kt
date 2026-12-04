@@ -22,6 +22,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -58,6 +61,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +76,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -87,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1024,6 +1030,13 @@ fun LiquidGlassFloatingDock(
     progress: (() -> Float)? = null,
     isTracking: (() -> Boolean)? = null,
     onSearchClick: (() -> Unit)? = null,
+    isBlurEnabled: Boolean = true,
+    blurRadiusOverride: Dp? = null,
+    hideLabels: Boolean = false,
+    onTabReselected: (Int) -> Unit = {},
+    onTabReselectedLongPress: (Int) -> Unit = {},
+    onTabLongPress: ((Int) -> Unit)? = null,
+    tabBadge: (@Composable (index: Int) -> Unit)? = null,
 ) {
     val palette = LocalLiquidPalette.current
     val reducedMotion = LocalReducedMotion.current
@@ -1033,7 +1046,12 @@ fun LiquidGlassFloatingDock(
     val scope = rememberCoroutineScope()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pillShape = remember { RoundedCornerShape(999.dp) }
-    val useRealBlur = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val effectiveBlurRadius = blurRadiusOverride ?: 6.dp
+    val isGlassTransparent = isBlurEnabled && effectiveBlurRadius <= 0.dp
+    val useRealBlur = isBlurEnabled && !isGlassTransparent && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val onTabReselectedState = rememberUpdatedState(onTabReselected)
+    val onTabReselectedLongPressState = rememberUpdatedState(onTabReselectedLongPress)
+    val onTabLongPressState = rememberUpdatedState(onTabLongPress)
 
     val tabsCount = tabs.size.coerceAtLeast(1)
     var tabWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1091,8 +1109,14 @@ fun LiquidGlassFloatingDock(
                     scope.launch { offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x) }
                 }
             },
-            onTap = {},
-            onLongPress = {},
+            onTap = {
+                val index = value.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                onTabReselectedState.value(index)
+            },
+            onLongPress = {
+                val index = value.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                onTabReselectedLongPressState.value(index)
+            },
         ).also { holder.instance = it }
     }
 
@@ -1116,9 +1140,9 @@ fun LiquidGlassFloatingDock(
         }
     }
 
-    val dockGlassSpec = remember {
+    val dockGlassSpec = remember(effectiveBlurRadius) {
         LiquidGlassSpec.forTier(GlassTier.FLOATING_BAR).copy(
-            blurRadius = 6.dp,
+            blurRadius = effectiveBlurRadius,
             lightTintAlpha = 0.14f,
             darkTintAlpha = 0.14f,
             refractionHeight = 28.dp,
@@ -1170,12 +1194,24 @@ fun LiquidGlassFloatingDock(
                     .fillMaxSize()
                     .graphicsLayer { translationX = panelOffset }
                     .then(if (useAgslLensPill) Modifier.layerBackdrop(dockSurfaceBackdrop) else Modifier)
-                    .ios26LiquidGlass(
-                        backdrop = backdrop,
-                        dark = palette.isDark,
-                        tier = GlassTier.FLOATING_BAR,
-                        spec = dockGlassSpec,
-                        shape = pillShape,
+                    .then(
+                        when {
+                            isGlassTransparent -> Modifier
+                            isBlurEnabled -> Modifier.ios26LiquidGlass(
+                                backdrop = backdrop,
+                                dark = palette.isDark,
+                                tier = GlassTier.FLOATING_BAR,
+                                spec = dockGlassSpec,
+                                shape = pillShape,
+                            )
+                            else -> Modifier.ios26LiquidGlass(
+                                backdrop = null,
+                                dark = palette.isDark,
+                                tier = GlassTier.FLOATING_BAR,
+                                spec = dockGlassSpec,
+                                shape = pillShape,
+                            )
+                        },
                     )
                     .then(interactiveHighlight?.modifier ?: Modifier),
             )
@@ -1224,6 +1260,20 @@ fun LiquidGlassFloatingDock(
                             .fillMaxHeight()
                             .clip(pillShape)
                             .then(if (tabFocused) Modifier.border(2.dp, palette.accent, pillShape) else Modifier)
+                            .then(
+                                if (onTabLongPress != null) {
+                                    Modifier.pointerInput(index) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val longPress = awaitLongPressOrCancellation(down.id)
+                                            if (longPress != null) {
+                                                longPress.consume()
+                                                onTabLongPressState.value?.invoke(index)
+                                            }
+                                        }
+                                    }
+                                } else Modifier,
+                            )
                             .selectable(
                                 selected = isSelected,
                                 interactionSource = tabInteraction,
@@ -1231,32 +1281,47 @@ fun LiquidGlassFloatingDock(
                                 role = Role.Tab,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                    onSelected(index)
+                                    if (isSelected) {
+                                        onTabReselectedState.value(index)
+                                    } else {
+                                        onSelected(index)
+                                    }
                                 },
                             ),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Crossfade(
-                            targetState = isSelected,
-                            animationSpec = tween(if (reducedMotion) 0 else 150),
-                            label = "dockTabIcon",
-                        ) { selected ->
-                            Icon(
-                                imageVector = if (selected) tab.filled else tab.outlined,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(22.dp),
-                                tint = if (selected) palette.accent else palette.textSecondary,
+                        val iconContent: @Composable () -> Unit = {
+                            Crossfade(
+                                targetState = isSelected,
+                                animationSpec = tween(if (reducedMotion) 0 else 150),
+                                label = "dockTabIcon",
+                            ) { selected ->
+                                Icon(
+                                    imageVector = if (selected) tab.filled else tab.outlined,
+                                    contentDescription = tab.label,
+                                    modifier = Modifier.size(22.dp),
+                                    tint = if (selected) palette.accent else palette.textSecondary,
+                                )
+                            }
+                        }
+                        if (tabBadge != null) {
+                            BadgedBox(badge = { tabBadge(index) }) {
+                                iconContent()
+                            }
+                        } else {
+                            iconContent()
+                        }
+                        if (!hideLabels) {
+                            Text(
+                                text = tab.label,
+                                style = LiquidType.micro,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) palette.accent else palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = tab.label,
-                            style = LiquidType.micro,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) palette.accent else palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -1273,7 +1338,7 @@ fun LiquidGlassFloatingDock(
                         .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    tabs.forEach { tab ->
+                    tabs.forEachIndexed { index, tab ->
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -1286,18 +1351,29 @@ fun LiquidGlassFloatingDock(
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                imageVector = tab.filled,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                                tint = palette.accent,
-                            )
-                            Text(
-                                text = tab.label,
-                                style = LiquidType.micro,
-                                color = palette.accent,
-                                maxLines = 1,
-                            )
+                            val activeIcon: @Composable () -> Unit = {
+                                Icon(
+                                    imageVector = tab.filled,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                    tint = palette.accent,
+                                )
+                            }
+                            if (tabBadge != null) {
+                                BadgedBox(badge = { tabBadge(index) }) {
+                                    activeIcon()
+                                }
+                            } else {
+                                activeIcon()
+                            }
+                            if (!hideLabels) {
+                                Text(
+                                    text = tab.label,
+                                    style = LiquidType.micro,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }

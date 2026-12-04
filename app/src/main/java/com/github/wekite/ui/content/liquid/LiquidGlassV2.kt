@@ -474,7 +474,7 @@ private fun BackdropEffectScope.extractCornerRadii(): FloatArray? {
  * - Curved bevel refraction + 3-tap RGB chromatic dispersion
  * - Dynamic dual-arc Fresnel specular rim highlight + opposite-edge caustic bounce
  */
-private const val IOS26_LIQUID_GLASS_OPTICS_SHADER = """
+internal const val IOS26_LIQUID_GLASS_OPTICS_SHADER = """
 uniform shader content;
 
 uniform float2 size;

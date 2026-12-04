@@ -2,6 +2,20 @@
 
 All notable changes to **Escareal WeChat** (`dev.escareal.wechat` / `escareal_wechat`) are documented in this file.
 
+## [1.1.2] - 2026-12-04 (`versionCode 10`) — Unified Liquid Glass Chrome
+
+### Visual & UX
+- **WeChat Home Bottom Navigation Bar (`ReplaceNavigationBar.kt`)**: Now directly reuses the built-in settings **`LiquidGlassFloatingDock`** (`dockGlassSpec` 62dp crystal glass capsule + live `rememberViewBackdrop(viewPager)` + 2-stage AGSL sliding glass droplet + unread badges, double-tap Home, long-press Discover, and MiniProgram pull-down auto-hide).
+- **WeChat Chat Top Bar & Bottom Input Bar (`FloatingChatHeader.kt` / `FloatingChatFooter.kt` / `FloatingChatCardVisuals.kt`)**: Upgraded from static gradients to a real-time hardware `RenderNode` + `RenderEffect` live backdrop pipeline (Vibrancy 1.5x + 6dp Gaussian blur + shared `IOS26_LIQUID_GLASS_OPTICS_SHADER` AGSL SDF edge refraction, 3-tap RGB dispersion, and dual-arc Fresnel crystal rim), dynamically tracking visible height and keyboard/panel translation.
+
+### Release Checksums & Signing Certificate (`v1.1.2`)
+- **Standalone Release APK**: `Escareal-WeChat-1.1.2-standard-release.apk` (`13,850,051` bytes)
+  - SHA-256: `19c7dc8a042e90e9d6ca6caf5267ba4bc4020c4b8bd2a013837ffba3664ab571`
+- **Unified Root Module ZIP**: `Escareal-WeChat-1.1.2-zygisk.zip` (`14,230,760` bytes)
+  - SHA-256: `ce37b7b2a0dc98994e7ef9f4e0e339d793e13c796a1a8efce19f1fad2b193b19`
+- **APK Signing Certificate SHA-256 Fingerprint** (`CN=Escareal`, RSA 4096-bit, APK Signature Scheme v3):
+  - `268174fb57fa379281e0c13efd87033b3a2bdc4d39bb1f38da700f20ae53854b`
+
 ## [1.1.1] - 2026-12-04 (`versionCode 9`) — Immutable Signed Release
 
 ### Visual & UX
